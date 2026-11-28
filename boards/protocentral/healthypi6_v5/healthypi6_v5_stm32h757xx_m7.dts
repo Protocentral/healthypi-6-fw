@@ -62,7 +62,11 @@
 	leds {
 		compatible = "gpio-leds";
 		blue_led: led_blue {
-			gpios = <&gpioh 9 GPIO_ACTIVE_HIGH>;
+			/* Wired like the green LED: VDD -> LED -> PH9, lit when
+			 * the pin is LOW. It was declared ACTIVE_HIGH, so the
+			 * gpio-leds driver's "off" at boot drove PH9 low and the
+			 * blue LED stayed on (bench, SWD toggle on v5). */
+			gpios = <&gpioh 9 GPIO_ACTIVE_LOW>;
 			label = "Blue LED";
 			status = "okay";
 		};
