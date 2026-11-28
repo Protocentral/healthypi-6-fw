@@ -2,17 +2,19 @@
  * Copyright (c) 2026 Protocentral Electronics
  * SPDX-License-Identifier: MIT
  *
- * Indicator service (L4) -- the green and blue status LEDs.
+ * Indicator service (L4) -- the green and blue parts of the board's single
+ * multicolour status LED, beside the On/Off switch.
  *
- * The LEDs stand in for the screen while the display is asleep, so they are
+ * The LED stands in for the screen while the display is asleep, so it is
  * dark whenever the display is awake. Two lanes, each with one meaning:
  *
  *   green  "is my signal being captured?"   (recording, paused, leads off)
  *   blue   "is my data leaving the device?" (streaming, links, transfer)
- *   both   "look at the screen"             (an attention condition)
+ *   cyan   "look at the screen"             (both at once: attention)
  *
  * Blink count is the code: 1 = ready, 2 = active, 3 = needs attention. The
- * red LED belongs to the charger and is not touched here.
+ * LED's red part belongs to the charger and is not touched here; it mixes
+ * into the flashes while the device charges.
  *
  * The patterns themselves are a table at the top of indicator_service.c --
  * edit them there. State is read from the other services' getters; nothing

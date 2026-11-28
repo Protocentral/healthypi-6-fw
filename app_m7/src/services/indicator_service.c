@@ -13,8 +13,9 @@
  *   - flashes in a group are 150 ms apart, so a 3-flash group is 450 ms;
  *   - every slow period is a whole number of seconds. Green groups start on
  *     the second and blue groups half a second later, so the two never light
- *     together (a lower peak current, and no third colour where the light
- *     pipes meet). Only "attention" lights both at once, on purpose.
+ *     together. The board has ONE multicolour LED, so green + blue together
+ *     is cyan: only "attention" (and the lamp test) shows it, on purpose.
+ *     The charger's red is in the same LED and mixes in while charging.
  */
 #include "indicator_service.h"
 

@@ -19,7 +19,8 @@ Versions here are the **firmware** version reported by the device
   - **blue** (link): 2 flashes every 2 s streaming (USB, or a BLE central),
     1 every 5 s with Wi-Fi connected or BLE advertising, fast while
     connecting, solid in Transfer Mode;
-  - **both**: 3 flashes together every 5 s when something needs attention
+  - **cyan** (green and blue together; the board has one multicolour LED):
+    3 flashes every 5 s when something needs attention
     (a recording stopped by an error, battery at 10 % or below off USB, a
     silent co-processor, a failed subsystem); fast alternating during a
     firmware update.

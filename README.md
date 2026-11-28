@@ -96,20 +96,20 @@ the tree and are electrically similar; v5 is the one actively built and tested.
 
 ## Status LEDs
 
-Three LEDs sit beside the USB-C port. The red one is wired to the charger; the
-firmware drives the green and blue ones.
+A single multicolour status LED sits beside the On/Off switch. Its red part
+is wired to the charger; the firmware drives the green and blue parts.
 
-The green and blue LEDs light only while the display is asleep. When the screen
-is on, it shows the device's state instead. Each LED has one meaning, and the
+Green and blue light only while the display is asleep. When the screen is on,
+it shows the device's state instead. Each colour has one meaning, and the
 number of flashes tells you which state:
 
 - **Green:** your signal is being captured.
 - **Blue:** data is leaving the device.
-- **Both together:** look at the screen.
+- **Cyan** (green and blue together): look at the screen.
 
 One flash means ready, two mean active, three mean something needs attention.
 
-| LED | Pattern | Meaning |
+| Colour | Pattern | Meaning |
 |---|---|---|
 | Green | 1 flash every 5 s | On, not recording |
 | Green | 2 flashes every 2 s | Recording |
@@ -119,19 +119,22 @@ One flash means ready, two mean active, three mean something needs attention.
 | Blue | 1 flash every 5 s | Wi-Fi connected or BLE advertising, not streaming |
 | Blue | Fast flashing | Connecting, or Wi-Fi setup in progress |
 | Blue | Solid | Transfer Mode: the SD card is a USB disk. Don't unplug. |
-| Both | Fast, alternating | Firmware update in progress. Don't unplug or switch off. |
-| Both | 3 flashes together every 5 s | Needs attention: a recording stopped on an error, battery low, or a fault. Wake the screen to see which. |
-| Both | On for half a second | Power-on lamp test |
+| Green and blue | Fast, alternating | Firmware update in progress. Don't unplug or switch off. |
+| Cyan | 3 flashes every 5 s | Needs attention: a recording stopped on an error, battery low, or a fault. Wake the screen to see which. |
+| Cyan | On for half a second | Power-on lamp test |
 | Red | On | Charging |
 | Red | Off | Not charging, or charge complete |
 | Red | Flashing (~2 Hz) | Charger fault (safety timer expired) |
+
+While the device charges, the red stays on and mixes with the flashes: green
+flashes look yellow and blue ones look magenta.
 
 **Settings → Status LEDs** offers three choices:
 
 - **NORMAL:** every pattern above.
 - **REC ONLY:** only the green recording patterns and the recording-error
   alert. Useful overnight in a dark room.
-- **OFF:** the green and blue LEDs stay dark. The red LED isn't affected.
+- **OFF:** green and blue stay dark. The charger's red isn't affected.
 
 Added in the release after 1.1.1.
 
