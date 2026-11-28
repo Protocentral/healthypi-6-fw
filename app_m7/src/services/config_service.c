@@ -25,12 +25,14 @@ static struct {
     uint8_t  display_brightness;
     uint16_t display_sleep_s;  /* 0 = never */
     uint8_t  display_theme;    /* HPI_CONFIG_THEME_* */
+    uint8_t  led_mode;         /* HPI_CONFIG_LED_* */
 } g_cfg = {
     .device_name = "HealthyPi 6",
     .stream_channels = 0x03,   /* ECG | PPG */
     .display_brightness = 80,
     .display_sleep_s = 60,
     .display_theme = HPI_CONFIG_THEME_DEFAULT,
+    .led_mode = HPI_CONFIG_LED_NORMAL,
 };
 
 /* settings 'set' -- called for each stored "hpi/..." key during load + on host
@@ -58,6 +60,15 @@ static int cfg_set(const char *name, size_t len, settings_read_cb read_cb, void 
             return -EINVAL;
         }
         return (read_cb(cb_arg, &g_cfg.display_brightness, sizeof(uint8_t)) < 0) ? -EIO : 0;
+    }
+    if (settings_name_steq(name, "led_mode", &next) && !next) {
+        uint8_t m;
+
+        if (len != sizeof(m) || read_cb(cb_arg, &m, sizeof(m)) < 0) {
+            return -EINVAL;
+        }
+        g_cfg.led_mode = (m < HPI_CONFIG_LED_COUNT) ? m : HPI_CONFIG_LED_NORMAL;
+        return 0;
     }
     if (settings_name_steq(name, "disp_theme", &next) && !next) {
         uint8_t t;
@@ -113,6 +124,13 @@ static int cfg_get(const char *name, char *val, int val_len_max)
         memcpy(val, &g_cfg.display_theme, sizeof(uint8_t));
         return sizeof(uint8_t);
     }
+    if (settings_name_steq(name, "led_mode", &next) && !next) {
+        if (val_len_max < (int)sizeof(uint8_t)) {
+            return -ENOMEM;
+        }
+        memcpy(val, &g_cfg.led_mode, sizeof(uint8_t));
+        return sizeof(uint8_t);
+    }
     if (settings_name_steq(name, "disp_sleep", &next) && !next) {
         if (val_len_max < (int)sizeof(uint16_t)) {
             return -ENOMEM;
@@ -131,6 +149,7 @@ static int cfg_export(int (*cb)(const char *name, const void *value, size_t val_
     cb("hpi/disp_bright", &g_cfg.display_brightness, sizeof(uint8_t));
     cb("hpi/disp_sleep", &g_cfg.display_sleep_s, sizeof(uint16_t));
     cb("hpi/disp_theme", &g_cfg.display_theme, sizeof(uint8_t));
+    cb("hpi/led_mode", &g_cfg.led_mode, sizeof(uint8_t));
     return 0;
 }
 
@@ -193,6 +212,21 @@ static void cfg_theme_save_work(struct k_work *w)
 }
 
 static K_WORK_DEFINE(cfg_theme_save, cfg_theme_save_work);
+
+/* LED mode: one write per tap, off the UI thread. Applied immediately by the
+ * indicator service, which reads hpi_config_led_mode() each evaluation. */
+static void cfg_led_save_work(struct k_work *w)
+{
+    ARG_UNUSED(w);
+    uint8_t m = g_cfg.led_mode;
+    int rc = settings_save_one("hpi/led_mode", &m, sizeof(m));
+
+    if (rc) {
+        LOG_WRN("led mode persist failed (%d)", rc);
+    }
+}
+
+static K_WORK_DEFINE(cfg_led_save, cfg_led_save_work);
 static K_WORK_DELAYABLE_DEFINE(cfg_bright_save, cfg_bright_save_work);
 static K_WORK_DELAYABLE_DEFINE(cfg_sleep_save, cfg_sleep_save_work);
 
@@ -246,6 +280,20 @@ int hpi_config_set_display_theme(uint8_t t)
         return rc;
     }
     k_work_submit_to_queue(&cfg_wq, &cfg_theme_save);
+    return 0;
+}
+uint8_t hpi_config_led_mode(void) { return g_cfg.led_mode; }
+
+int hpi_config_set_led_mode(uint8_t m)
+{
+    if (m >= HPI_CONFIG_LED_COUNT) {
+        return -EINVAL;
+    }
+    g_cfg.led_mode = m;
+    if (!cfg_wq_ready) {
+        return settings_save_one("hpi/led_mode", &m, sizeof(m));
+    }
+    k_work_submit_to_queue(&cfg_wq, &cfg_led_save);
     return 0;
 }
 const char *hpi_config_device_name(void) { return g_cfg.device_name; }

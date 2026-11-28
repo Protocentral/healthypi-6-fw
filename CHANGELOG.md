@@ -10,6 +10,28 @@ Versions here are the **firmware** version reported by the device
 
 ## [Unreleased]
 
+### Added
+- **Status-LED patterns while the display sleeps (M7).** Short, low-duty
+  flashes say what the device is doing with the screen off:
+  - **green** (measurement): 1 flash every 5 s idle, 2 every 2 s recording,
+    3 every 2 s recording with a limb electrode off, a long flash every 3 s
+    paused;
+  - **blue** (link): 2 flashes every 2 s streaming (USB, or a BLE central),
+    1 every 5 s with Wi-Fi connected or BLE advertising, fast while
+    connecting, solid in Transfer Mode;
+  - **both**: 3 flashes together every 5 s when something needs attention
+    (a recording stopped by an error, battery at 10 % or below off USB, a
+    silent co-processor, a failed subsystem); fast alternating during a
+    firmware update.
+
+  The LEDs are dark while the display is awake. A 0.5 s lamp test runs at
+  power-on. **Settings → Status LEDs** picks NORMAL, REC ONLY (only the
+  recording patterns, for overnight use) or OFF.
+
+### Fixed
+- **The blue LED was always on (v5).** It is wired active-low but was
+  declared active-high, so the LED driver's "off" at boot lit it.
+
 ## [1.1.1] — 2026-11-28
 
 The self-test now checks the BMI323 IMU. M7 only. The M4 is rebuilt at 1.1.1

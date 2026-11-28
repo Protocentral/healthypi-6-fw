@@ -60,6 +60,18 @@ uint8_t  hpi_config_display_theme(void);              /* default DARK */
 int      hpi_config_set_display_theme(uint8_t t);     /* -EINVAL if out of range */
 bool     hpi_config_display_theme_saved(void);
 
+/* Status LEDs while the display is asleep (services/indicator_service.c).
+ * Applies immediately; no restart. RECORDING keeps only the green recording
+ * patterns -- for overnight use in a dark room. */
+enum {
+	HPI_CONFIG_LED_NORMAL    = 0,
+	HPI_CONFIG_LED_RECORDING = 1,
+	HPI_CONFIG_LED_OFF       = 2,
+	HPI_CONFIG_LED_COUNT
+};
+uint8_t  hpi_config_led_mode(void);                    /* default NORMAL */
+int      hpi_config_set_led_mode(uint8_t m);           /* -EINVAL if out of range */
+
 const char *hpi_config_device_name(void);             /* default "HealthyPi 6" */
 int      hpi_config_set_device_name(const char *name);
 

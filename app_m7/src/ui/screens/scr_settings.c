@@ -269,6 +269,43 @@ static void theme_card(lv_obj_t *body)
 	}
 }
 
+/* ---- status LEDs -----------------------------------------------------------
+ * Applies at once (the indicator service reads the mode each evaluation).
+ * The LEDs only light while the display sleeps, so the choice is not visible
+ * from this screen -- the note says so. */
+static const char *const LED_LABEL[HPI_CONFIG_LED_COUNT] = { "NORMAL", "REC ONLY", "OFF" };
+static lv_obj_t *s_led_seg;
+
+static void led_cb(lv_event_t *e)
+{
+	int i = (int)(intptr_t)lv_event_get_user_data(e);
+
+	if (i < 0 || i >= HPI_CONFIG_LED_COUNT) {
+		return;
+	}
+	if (hpi_config_set_led_mode((uint8_t)i) == 0) {
+		hpi_ui_segmented_select(s_led_seg, i);
+	}
+}
+
+static void led_card(lv_obj_t *body)
+{
+	lv_obj_t *c = card(body);
+
+	row_head(c, HPI_SYM_REC, HPI_M3_SUCCESS, "Status LEDs");
+	s_led_seg = hpi_ui_segmented_create(c, LED_LABEL, HPI_CONFIG_LED_COUNT,
+					    hpi_config_led_mode(), led_cb);
+
+	lv_obj_t *note = lv_label_create(c);
+
+	lv_obj_set_width(note, lv_pct(100));
+	lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
+	lv_obj_set_style_text_font(note, HPI_M3_FONT_CAPS_SM, 0);
+	lv_obj_set_style_text_color(note, HPI_M3_ON_SURFACE_VARIANT, 0);
+	lv_label_set_text(note, "Flash only while the display sleeps. "
+			  "REC ONLY shows just the recording, for overnight use.");
+}
+
 lv_obj_t *hpi_scr_settings_create(lv_obj_t *parent)
 {
 	lv_obj_t *root = lv_obj_create(parent);
@@ -299,6 +336,7 @@ lv_obj_t *hpi_scr_settings_create(lv_obj_t *parent)
 					      sleep_index(), sleep_cb);
 
 	theme_card(body);
+	led_card(body);
 
 	/* Temperature unit -- inert: there is no temperature producer yet, so the
 	 * Temp chip reads "--" and there is nothing for a unit to apply to. */

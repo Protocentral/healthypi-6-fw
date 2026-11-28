@@ -36,6 +36,7 @@
 #include "services/recording_service.h"
 #include "services/config_service.h"
 #include "services/button_service.h"
+#include "services/indicator_service.h"
 #include "screens/scr_recording.h"
 
 LOG_MODULE_REGISTER(hpi_ui, CONFIG_HPI_APP_LOG_LEVEL);
@@ -622,6 +623,10 @@ static void ui_thread(void *a, void *b, void *c)
 				hpi_ui_set_brightness(AMBIENT_BRIGHT);
 			}
 		}
+
+		/* The status LEDs stand in for the screen only while it sleeps
+		 * (ambient clock up). The splash and self-test count as awake. */
+		hpi_indicator_set_display_awake(!hpi_scr_ambient_active());
 
 		if (s_sub) {
 			ui_drain_bus();

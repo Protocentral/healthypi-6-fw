@@ -362,6 +362,27 @@ config HPI_WIRELESS_OTA
 	  OTA is NOT available (the ESP32 app exposes no SMP/DFU BLE service); the
 	  wireless OTA path is WiFi-only.
 
+config HPI_INDICATOR
+	bool "Status-LED patterns (green/blue) while the display sleeps"
+	default y
+	select LED
+	help
+	  services/indicator_service.c: short, low-duty flash patterns on the
+	  green and blue LEDs that say what the device is doing (recording,
+	  streaming, links, updates, attention) while the display is asleep.
+	  The LEDs are dark while the display is awake. Settings -> LEDs picks
+	  Normal, Recording only or Off. When n, both LEDs stay off.
+
+config HPI_INDICATOR_LOW_BATT_PCT
+	int "Battery level that raises the LED attention pattern (%)"
+	depends on HPI_INDICATOR
+	range 0 50
+	default 10
+	help
+	  On battery (no input supply) at or below this state of charge, both
+	  LEDs show the attention pattern. The red LED is the charger's and
+	  says nothing about a battery that is discharging.
+
 config HPI_DISPLAY_ENABLED
 	bool "On-device LVGL UI (GC9503V + GT911)"
 	depends on DISPLAY && LVGL

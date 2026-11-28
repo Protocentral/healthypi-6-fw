@@ -27,6 +27,7 @@
 #include "core/temp_sensor.h"
 #include "core/resp_rate.h"
 #include "core/imu.h"
+#include "services/indicator_service.h"
 #include "platform/ipc.h"
 #include "bus/hpi_events.h"
 #include "transport/usb_composite/usbd.h"
@@ -266,6 +267,9 @@ int main(void)
     (void)hpi_power_service_init();
 
     (void)hpi_button_service_init();
+
+    /* status LEDs (lamp test, then patterns while the display sleeps) */
+    (void)hpi_indicator_init();
 
     /* HealthyLink module framework -- detect modules per slot, match a
      * registered provider, claim resources, and start under a supervisor. A
