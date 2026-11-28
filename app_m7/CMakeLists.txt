@@ -144,6 +144,7 @@ target_sources(app PRIVATE
 target_sources(app PRIVATE
     src/services/config_service.c
     src/services/button_service.c
+    src/services/indicator_service.c
 )
 
 # --- HealthyLink module framework (provider registry + arbiter +
@@ -205,6 +206,10 @@ target_sources_ifdef(CONFIG_HPI_ESP32_UPDATE app PRIVATE
 # Refuse the stock os/reset while a C6 update could be lost to it.
 target_sources_ifdef(CONFIG_MCUMGR_GRP_OS_RESET_HOOK app PRIVATE
     src/control/mcumgr_hpi/hpi_reset_hook.c
+)
+# Tell the indicator an M7 image upload is in progress (update LED pattern).
+target_sources_ifdef(CONFIG_MCUMGR_GRP_IMG_STATUS_HOOKS app PRIVATE
+    src/control/mcumgr_hpi/hpi_img_hook.c
 )
 
 # The M4 and ESP32-C6 images are verified by THIS application, not by MCUboot
