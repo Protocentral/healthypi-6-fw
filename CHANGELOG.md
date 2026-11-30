@@ -39,10 +39,13 @@ Versions here are the **firmware** version reported by the device
 ### Fixed
 - **The blue LED was always on (v5).** It is wired active-low but was
   declared active-high, so the LED driver's "off" at boot lit it.
-- **Back from Browse Recordings during a recording looked stuck.** Browse hid
-  the nav bar, so its back arrow was the only way out, and during a recording
-  it landed on the Rec screen, which hides the nav bar too. Browse keeps the
-  nav bar now.
+- **The display froze on "back" from Browse Recordings.** The UI ran out of
+  LVGL memory: with a list of recordings loaded, the Rec screen could not get
+  the 54 KB drawing buffer it needs, and LVGL retried every frame forever, so
+  the screen stopped updating and ignored taps. The LVGL heap (in SDRAM) is
+  now 1 MiB instead of 240 KB; the measured peak was 274 KB.
+- **Browse Recordings keeps the nav bar.** It hid it, so the back arrow was
+  the only way out.
 - **Back arrows return to where you came from.** They went to a fixed screen,
   so HRV opened from a Home chip went back to Trends.
 - **The Recordings refresh button pushed the status icons to the middle of
