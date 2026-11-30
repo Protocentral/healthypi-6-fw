@@ -49,6 +49,12 @@ void hpi_ui_init(void);
 /* Switch the active screen (called by the nav bar; safe from the UI thread). */
 void hpi_ui_show_screen(enum hpi_ui_screen scr);
 
+/* Return to the screen the active one was entered from -- what a sub-screen's
+ * back chevron does. `fallback` is used when that is not known (the screen
+ * was shown before any navigation). Going back is not itself recorded, so a
+ * chain such as More > Settings > Alert unwinds Alert > Settings > More. */
+void hpi_ui_go_back(enum hpi_ui_screen fallback);
+
 /* Set the display backlight (0..100 %). No-op if the display is off / no panel.
  * Used by Settings (brightness) and the ambient-clock sleep state. */
 void hpi_ui_set_brightness(uint8_t pct);

@@ -13,6 +13,7 @@
 #include "../components/hpi_ui_components.h"
 #include "../theme/hpi_m3_theme.h"
 #include "../ui_module.h"
+#include "../ui_units.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -46,6 +47,7 @@ static struct {
 	lv_obj_t *spo2;
 	lv_obj_t *resp;
 	lv_obj_t *temp;
+	lv_obj_t *temp_unit; /* "°C" / "°F", follows Settings */
 	lv_obj_t *hrv;
 	uint8_t   lead_off;      /* last mask rendered */
 	uint8_t   vit_flags;     /* HP6_VIT_* from the last vitals frame */
@@ -72,7 +74,8 @@ static void chip_cb(lv_event_t *e)
 	hpi_ui_show_screen(HPI_UI_SCREEN_TRENDS);
 }
 
-static void chip_create(lv_obj_t **value_out, lv_obj_t *rowparent, const char *icon,
+static void chip_create(lv_obj_t **value_out, lv_obj_t **unit_out,
+			lv_obj_t *rowparent, const char *icon,
 			const char *unit, const char *role, lv_color_t accent,
 			int trend)
 {
@@ -113,6 +116,9 @@ static void chip_create(lv_obj_t **value_out, lv_obj_t *rowparent, const char *i
 	lv_obj_set_style_text_align(r, LV_TEXT_ALIGN_RIGHT, 0);
 
 	*value_out = val;
+	if (unit_out) {
+		*unit_out = u;
+	}
 }
 
 static lv_obj_t *chip_row(lv_obj_t *parent)
@@ -279,14 +285,14 @@ lv_obj_t *hpi_scr_home_create(lv_obj_t *parent)
 	lv_obj_set_flex_flow(chips, LV_FLEX_FLOW_COLUMN);
 
 	lv_obj_t *r1 = chip_row(chips);
-	chip_create(&s_h.spo2, r1, HPI_SYM_SPO2, "%",           "SPO2", HPI_M3_SIG_SPO2,
+	chip_create(&s_h.spo2, NULL, r1, HPI_SYM_SPO2, "%",           "SPO2", HPI_M3_SIG_SPO2,
 		    HPI_TREND_SPO2);
-	chip_create(&s_h.resp, r1, HPI_SYM_RESP, "/MIN",        "RESP", HPI_M3_SIG_RESP,
+	chip_create(&s_h.resp, NULL, r1, HPI_SYM_RESP, "/MIN",        "RESP", HPI_M3_SIG_RESP,
 		    HPI_TREND_RESP);
 	lv_obj_t *r2 = chip_row(chips);
-	chip_create(&s_h.temp, r2, HPI_SYM_TEMP, "\xC2\xB0" "C", "TEMP", HPI_M3_SIG_TEMP,
+	chip_create(&s_h.temp, &s_h.temp_unit, r2, HPI_SYM_TEMP, "\xC2\xB0" "C", "TEMP", HPI_M3_SIG_TEMP,
 		    HPI_TREND_TEMP);
-	chip_create(&s_h.hrv,  r2, HPI_SYM_HRV,  "MS",          "HRV",  HPI_M3_SIG_HRV,
+	chip_create(&s_h.hrv, NULL,  r2, HPI_SYM_HRV,  "MS",          "HRV",  HPI_M3_SIG_HRV,
 		    HOME_CHIP_HRV);
 
 #if HPI_UI_TEST_VALUES
@@ -414,10 +420,24 @@ void hpi_scr_home_set_vitals(const struct hp6_vitals *v)
 
 	buf[0] = '\0';
 	if (v->temp_c_x100) {
-		snprintf(buf, sizeof(buf), "%d.%d", v->temp_c_x100 / 100,
-			 (v->temp_c_x100 % 100) / 10);
+		/* One decimal, rounded, in the unit chosen in Settings. */
+		int32_t t10 = hpi_ui_temp_disp(v->temp_c_x100, 100);
+
+		t10 = (t10 >= 0 ? t10 + 5 : t10 - 5) / 10;
+		int32_t mag = (t10 < 0) ? -t10 : t10;
+
+		snprintf(buf, sizeof(buf), "%s%d.%d", t10 < 0 ? "-" : "",
+			 (int)(mag / 10), (int)(mag % 10));
 	}
 	set_val(s_h.temp, v->temp_c_x100 != 0, buf);
+
+	static const char *unit_shown;
+	const char *unit = hpi_ui_temp_unit_str();
+
+	if (unit != unit_shown) {
+		unit_shown = unit;
+		lv_label_set_text_static(s_h.temp_unit, unit);
+	}
 
 	buf[0] = '\0';
 	if (v->hrv_sdnn_ms) {

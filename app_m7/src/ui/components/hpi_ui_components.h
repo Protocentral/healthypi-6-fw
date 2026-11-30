@@ -45,17 +45,23 @@ lv_obj_t *hpi_ui_statusbar_create(lv_obj_t *parent, const char *title);
 void hpi_ui_statusbar_set_title(lv_obj_t *bar, const char *title);
 
 /* The bar's left group, for a screen that puts something ahead of the title
- * (Record's recording dot, the sub-screen back chevron). Children are appended,
- * so move yours to index 0 to place it before the title. */
+ * (the sub-screen back chevron). Children are appended, so move yours to
+ * index 0 to place it before the title. */
 lv_obj_t *hpi_ui_statusbar_left(lv_obj_t *bar);
+
+/* The bar's right group (REC badge, link/USB/battery, clock), for a screen
+ * action that belongs at the right edge. A child added straight to the bar
+ * instead becomes a third flex item and pushes the icons to the middle. */
+lv_obj_t *hpi_ui_statusbar_right(lv_obj_t *bar);
 
 /* Refresh every status bar: clock, date, battery, USB and link glyphs. Call from
  * the UI thread (~2 Hz) regardless of which screen is showing — bars on hidden
  * screens are updated too, so switching tabs never reveals a stale clock. */
 void hpi_ui_statusbar_refresh(void);
 
-/* Sub-screen header: a status bar with a back chevron (routes to `back_to`)
- * ahead of the title. Used by the More-submenu screens (Link/Settings/Alert/
+/* Sub-screen header: a status bar with a back chevron ahead of the title. The
+ * chevron returns to the screen this one was entered from (hpi_ui_go_back);
+ * `back_to` is only the fallback when that is not known. Used by the More-submenu screens (Link/Settings/Alert/
  * OTA/HRV), so they carry the same clock + battery as the main tabs. */
 lv_obj_t *hpi_ui_subbar_create(lv_obj_t *parent, const char *title, int back_to);
 

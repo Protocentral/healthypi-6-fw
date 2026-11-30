@@ -12,6 +12,7 @@
 #include "../components/hpi_ui_components.h"
 #include "../theme/hpi_m3_theme.h"
 #include "../ui_module.h"
+#include "../ui_units.h"
 
 #include <stdio.h>
 
@@ -31,7 +32,7 @@ static const struct {
 	{ "HR",   "BPM",         40,  180, 1  },
 	{ "SPO2", "%",           80,  100, 1  },
 	{ "RESP", "/MIN",        5,   40,  1  },
-	{ "TEMP", "\xC2\xB0" "C", 340, 420, 10 },
+	{ "TEMP", "\xC2\xB0" "C", 340, 420, 10 },   /* °C; °F converted at render */
 };
 
 static lv_color_t vcol(enum vital v)
@@ -277,11 +278,14 @@ void hpi_scr_trends_refresh(void)
 			continue;
 		}
 		uint16_t idx = (start + (i - (TREND_N - s_hist.count))) % TREND_N;
-		int16_t raw = s_hist.buf[v][idx];
+		int32_t raw = s_hist.buf[v][idx];
 
 		if (raw == 0) {
 			s_render[i] = LV_CHART_POINT_NONE;
 			continue;
+		}
+		if (v == V_TEMP) {
+			raw = hpi_ui_temp_disp(raw, 10);   /* history stays in °C */
 		}
 		s_render[i] = raw;
 		if (raw < lo) lo = raw;
@@ -290,12 +294,17 @@ void hpi_scr_trends_refresh(void)
 		n++;
 	}
 
-	lv_chart_set_range(s_t.chart, LV_CHART_AXIS_PRIMARY_Y,
-			   VMETA[v].ymin, VMETA[v].ymax);
+	int32_t ymin = VMETA[v].ymin, ymax = VMETA[v].ymax;
+
+	if (v == V_TEMP) {
+		ymin = hpi_ui_temp_disp(ymin, 10);
+		ymax = hpi_ui_temp_disp(ymax, 10);
+	}
+	lv_chart_set_range(s_t.chart, LV_CHART_AXIS_PRIMARY_Y, ymin, ymax);
 	lv_chart_set_ext_y_array(s_t.chart, s_t.series, s_render);
 	lv_chart_refresh(s_t.chart);
 
-	char b[12];
+	char b[24];
 	uint16_t sc = VMETA[v].scale;
 
 	if (n == 0) {
