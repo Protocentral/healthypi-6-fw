@@ -12,9 +12,9 @@ Versions here are the **firmware** version reported by the device
 
 ## [1.1.2] — 2026-12-01
 
-Status-LED patterns, a REC badge on every screen, a working °F setting, and
-fixes from tester feedback, including a display freeze on "back" from Browse
-Recordings. M7 only. The M4 is rebuilt at 1.1.2 so both cores keep one
+Status-LED patterns, a REC badge on every screen, a working °F setting,
+every screen reachable while recording, and fixes from tester feedback,
+including a display freeze on "back" from Browse Recordings. M7 only. The M4 is rebuilt at 1.1.2 so both cores keep one
 version; its code is unchanged from 1.1.0. The ESP32-C6 image is unchanged.
 
 **Update** from 1.0.x or 1.1.x with
@@ -25,6 +25,11 @@ version; its code is unchanged from 1.1.0. The ESP32-C6 image is unchanged.
   badge, and back from Browse Recordings to Rec.
 - The Browse freeze was reproduced and fixed on the bench with a filled
   recordings list; LVGL heap peak measured at 274 KB of 1 MiB.
+- The first 1.1.2 candidate on a v5 unit: update from 1.1.1 over USB, a
+  58-minute recording without a freeze, Browse open/close/delete and back,
+  °F and the LED setting kept across a power cycle, Wi-Fi, and recording,
+  streaming and Transfer Mode from the command line. Navigation during a
+  recording was not possible on that candidate (the nav lock above).
 
 ### Added
 - **Status-LED patterns while the display sleeps (M7).** Short, low-duty
@@ -51,6 +56,15 @@ version; its code is unchanged from 1.1.0. The ESP32-C6 image is unchanged.
 - **°F.** Settings → Temperature unit now works and is saved. It changes what
   Home and Trends show; recordings, the live stream and HealthyBridge stay
   in °C.
+
+### Changed
+- **Every screen stays reachable during a recording.** The Rec screen used
+  to hide the nav bar and block swiping until the recording stopped. The
+  recording runs at a higher priority than the display, on its own buffer, so
+  moving between screens cannot cost samples. Browse Recordings is the one
+  exception: it reads the SD card the recording is writing to, so while a
+  recording runs (or is paused) it shows "Stop the recording to browse" and
+  lists again once the recording stops.
 
 ### Fixed
 - **The blue LED was always on (v5).** It is wired active-low but was

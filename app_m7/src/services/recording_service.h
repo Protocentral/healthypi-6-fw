@@ -142,6 +142,10 @@ typedef void (*recording_delete_cb_t)(int rc, void *user_data);
 
 #define RECORDING_PAGE_SIZE_MAX  20
 
+/* Listing is refused while a recording is active (paused included): the
+ * index build and a page-cache miss do SD I/O beside the writer. Both return
+ * -EBUSY then, and an index build already queued finishes empty with
+ * recording_index_last_error() == -EBUSY. */
 /* Walk the card and build the newest-first index (no per-file reads). */
 int recording_index_build_async(recording_index_cb_t cb, void *user_data);
 /* The opendir() result of the last index build: 0, or -errno. */

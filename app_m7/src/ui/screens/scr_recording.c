@@ -18,6 +18,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <errno.h>
 #include <zephyr/kernel.h>
 #include <zephyr/sys/atomic.h>
 #include <zephyr/logging/log.h>
@@ -76,6 +77,9 @@ static struct {
 	lv_obj_t *del_btn;     /* the detail's DELETE button, while it exists */
 } s_rb;
 
+/* The list was refused because a recording was running. */
+static bool s_blocked;
+
 static void index_cb(const struct recording_index_entry *entries, size_t n_entries,
 		     void *user_data)
 {
@@ -119,9 +123,13 @@ static void request_page(uint32_t page)
 	s_awaiting_page = true;
 	s_loading = true;
 
-	if (recording_page_fetch_async(s_cur_page * REC_PAGE_SIZE, REC_PAGE_SIZE,
-					page_cb, NULL) != 0) {
-		LOG_WRN("recording_page_fetch_async failed to start");
+	int rc = recording_page_fetch_async(s_cur_page * REC_PAGE_SIZE, REC_PAGE_SIZE,
+					    page_cb, NULL);
+	if (rc != 0) {
+		LOG_WRN("recording_page_fetch_async failed to start (%d)", rc);
+		if (rc == -EBUSY) {
+			s_total_count = 0;   /* show why, not an empty page */
+		}
 		s_page_stage_n = 0;
 		s_awaiting_page = false;
 		s_loading = false;
@@ -627,6 +635,9 @@ static void rebuild_list(void)
 		int irc = recording_index_last_error();
 		if (s_loading) {
 			msg = "Loading recordings...";
+		} else if (hpi_recording_active() || irc == -EBUSY) {
+			msg = "Stop the recording to browse";
+			s_blocked = true;   /* refresh relists on stop */
 		} else if (!platform_fs_is_ready() ||
 			   (irc != 0 && irc != -ENOENT)) {
 			msg = "SD card not inserted";
@@ -762,6 +773,12 @@ void hpi_scr_recording_refresh(void)
 	}
 
 	delete_poll();
+
+	if (s_blocked && !hpi_recording_active()) {
+		s_blocked = false;
+		hpi_scr_recording_reload();
+		return;
+	}
 
 	if (s_awaiting_index) {
 		if (!atomic_get(&s_index_ready)) return;
