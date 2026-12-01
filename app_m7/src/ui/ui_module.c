@@ -94,7 +94,6 @@ static lv_obj_t *s_boot_overlay;
 static lv_obj_t *s_screen[HPI_UI_SCREEN_COUNT];
 static enum hpi_ui_screen s_active = HPI_UI_SCREEN_HOME;
 static struct hpi_bus_sub *s_sub;
-static bool s_nav_locked;   /* nav hidden + swipe blocked (record-active) */
 /* Ambient entered by the button rather than by idling. Needed because a button
  * press does not touch LVGL, so the idle test below would otherwise wake the
  * display on the very next loop. Cleared only by real input activity. */
@@ -202,7 +201,7 @@ static void ui_gesture_cb(lv_event_t *e)
 	ARG_UNUSED(e);
 	lv_indev_t *indev = lv_indev_active();
 
-	if (indev == NULL || s_nav_locked || s_active > HPI_UI_LAST_SWIPE_TAB) {
+	if (indev == NULL || s_active > HPI_UI_LAST_SWIPE_TAB) {
 		return;
 	}
 
@@ -667,21 +666,13 @@ static void ui_thread(void *a, void *b, void *c)
 		if (now >= next_refresh) {
 			next_refresh = now + UI_REFRESH_MS;
 
-			/* Hide nav + block swipe while actively recording on the
-			 * Record screen; restored on stop / leaving. The
-			 * Recordings browser used to hide it too, so its back
-			 * chevron was the only way out -- and during a recording
-			 * that landed on this locked Rec screen, which read as
-			 * "back went nowhere". It keeps the nav now, like every
-			 * other sub-screen. */
-			bool lock = (s_active == HPI_UI_SCREEN_REC) &&
-				    hpi_recording_active();
-			if (lock != s_nav_locked) {
-				s_nav_locked = lock;
-				if (s_navbar) {
-					lv_obj_set_flag(s_navbar, LV_OBJ_FLAG_HIDDEN, lock);
-				}
-			}
+			/* No nav lock while recording (removed in 1.1.2): every
+			 * screen shows the REC badge, and the recording runs
+			 * above the UI thread on its own bus ring, so moving
+			 * between screens cannot cost samples. Browse
+			 * Recordings is the one screen that touches the SD
+			 * card; the recording service refuses its listing
+			 * while a recording runs. */
 
 #if IS_ENABLED(CONFIG_SYS_HEAP_RUNTIME_STATS)
 			/* Rendering allocates too (draw tasks, layers, glyph

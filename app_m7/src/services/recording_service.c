@@ -1475,6 +1475,14 @@ static void index_work_fn(struct k_work *work)
     s_index_cap_warned = false;
     rec_page_cache_invalidate_all();
 
+    /* Never scan the card under a running recording: the writer shares it,
+     * and its bus ring holds well under a second. Checked here as well as at
+     * submit, for a recording that started while this sat in the queue. */
+    if (g_active) {
+        s_index_rc = -EBUSY;
+        goto done;
+    }
+
     fs_dir_t_init(&dayd);
     int orc = fs_opendir(&dayd, root);
     s_index_rc = orc;
@@ -1550,6 +1558,9 @@ int recording_index_build_async(recording_index_cb_t cb, void *user_data)
     if (!cb) {
         return -EINVAL;
     }
+    if (g_active) {
+        return -EBUSY;   /* see index_work_fn */
+    }
     struct index_work_ctx *ctx = k_malloc(sizeof(*ctx));
     if (!ctx) {
         return -ENOMEM;
@@ -1604,6 +1615,12 @@ static void page_work_fn(struct k_work *work)
 
     struct rec_page_cache_slot *slot = page_cache_find(start, count);
 
+    if (slot == NULL && g_active) {
+        /* A miss reads every header on the page: not under a recording. */
+        ctx->cb(NULL, ctx->user_data);
+        k_free(ctx);
+        return;
+    }
     if (slot == NULL) {
         slot = page_cache_slot_for_write();
         slot->valid = false;
@@ -1640,6 +1657,9 @@ int recording_page_fetch_async(uint32_t start_idx, uint32_t count,
 {
     if (!cb || count == 0) {
         return -EINVAL;
+    }
+    if (g_active) {
+        return -EBUSY;   /* see page_work_fn */
     }
     if (count > REC_PAGE_SIZE_MAX) {
         count = REC_PAGE_SIZE_MAX;
