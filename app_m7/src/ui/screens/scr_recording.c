@@ -663,14 +663,16 @@ lv_obj_t *hpi_scr_recording_create(lv_obj_t *parent)
 	lv_obj_set_flex_flow(root, LV_FLEX_FLOW_COLUMN);
 	s_rb.root = root;
 
-	/* Back chevron returns to the Rec screen, not "More" -- BROWSE was
-	 * launched from Rec, so that's where the user expects to land back. */
+	/* Back chevron returns to where Browse was opened from (the Rec
+	 * screen today, which is also the fallback). */
 	s_rb.bar = hpi_ui_subbar_create(root, "Recordings", HPI_UI_SCREEN_REC);
 
-	/* Refresh, at the right of the bar. Not the CTA of this screen -- that
-	 * is the list itself -- so the quiet kind. */
-	hpi_ui_button_create(s_rb.bar, HPI_UI_BTN_SECONDARY, LV_SYMBOL_REFRESH, NULL,
-			     refresh_btn_cb, NULL);
+	/* Refresh, at the right edge of the bar, after the clock. Not the CTA of
+	 * this screen -- that is the list itself -- so the quiet kind. */
+	lv_obj_t *bar_right = hpi_ui_statusbar_right(s_rb.bar);
+
+	hpi_ui_button_create(bar_right ? bar_right : s_rb.bar, HPI_UI_BTN_SECONDARY,
+			     LV_SYMBOL_REFRESH, NULL, refresh_btn_cb, NULL);
 
 	s_rb.list = lv_obj_create(root);
 	lv_obj_set_width(s_rb.list, lv_pct(100));

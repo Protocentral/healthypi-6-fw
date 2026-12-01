@@ -163,6 +163,16 @@ static bool update_running(void)
 	       (m7 != 0U && k_uptime_get_32() - m7 < M7_UPDATE_HOLD_MS);
 }
 
+/* The green recording pattern for a live recording: paused, leads off, or
+ * capturing. Sets the matching reason bits. */
+static const struct led_pat *rec_green(const struct hpi_recording_status *rec,
+				       uint8_t leads, uint32_t *why)
+{
+	*why |= R_REC | (rec->paused ? R_PAUSED : 0) | (leads ? R_LEADS : 0);
+	return rec->paused ? &PAT_G_REC_PAUSED :
+	       leads       ? &PAT_G_REC_LEADS  : &PAT_G_RECORDING;
+}
+
 static void pick_patterns(void)
 {
 	uint8_t mode = hpi_config_led_mode();
@@ -170,10 +180,6 @@ static void pick_patterns(void)
 	const struct led_pat *g = &PAT_OFF;
 	const struct led_pat *b = &PAT_OFF;
 
-	if (atomic_get(&s_display_awake)) {
-		why = R_DISPLAY;                  /* the screen is the indicator */
-		goto out;
-	}
 	if (mode == HPI_CONFIG_LED_OFF) {
 		why = R_MODE_OFF;
 		goto out;
@@ -185,6 +191,17 @@ static void pick_patterns(void)
 
 	hpi_recording_get_status(&rec);
 
+	if (atomic_get(&s_display_awake)) {
+		/* The screen is the indicator -- except for a recording, which
+		 * is the one state worth confirming from any tab. The Rec tab
+		 * alone says it on screen, and the flash costs ~5% duty. */
+		why = R_DISPLAY;
+		if (rec.active && !rec.error) {
+			g = rec_green(&rec, leads, &why);
+		}
+		goto out;
+	}
+
 	if (mode == HPI_CONFIG_LED_RECORDING) {
 		/* Discreet: only what an overnight recording needs. */
 		why = R_REC_ONLY;
@@ -192,9 +209,7 @@ static void pick_patterns(void)
 			g = b = &PAT_ATTENTION;
 			why |= R_ATTN;
 		} else if (rec.active) {
-			g = rec.paused ? &PAT_G_REC_PAUSED :
-			    leads      ? &PAT_G_REC_LEADS  : &PAT_G_RECORDING;
-			why |= R_REC | (rec.paused ? R_PAUSED : 0) | (leads ? R_LEADS : 0);
+			g = rec_green(&rec, leads, &why);
 		}
 		goto out;
 	}
@@ -224,9 +239,7 @@ static void pick_patterns(void)
 
 	/* green */
 	if (rec.active) {
-		g = rec.paused ? &PAT_G_REC_PAUSED :
-		    leads      ? &PAT_G_REC_LEADS  : &PAT_G_RECORDING;
-		why |= R_REC | (rec.paused ? R_PAUSED : 0) | (leads ? R_LEADS : 0);
+		g = rec_green(&rec, leads, &why);
 	} else {
 		g = &PAT_G_IDLE;
 	}

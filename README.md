@@ -63,7 +63,7 @@ A few structural decisions explain most of the codebase.
 | **Respiration** | TI ADS1294R (CH1) | 24-bit, 500 Hz | Thoracic impedance — shares the ECG front end |
 | **PPG** | TI AFE4400 | 22-bit, 250 Hz | Red + IR, at full rate to the bus, the stream and the recording |
 | **SpO₂** | derived from PPG | — | Computed on the M4; the R→SpO₂ curve is not yet calibrated on this hardware |
-| **Temperature** | ams AS6221 | 16-bit | Declared in the devicetree and backed by a driver, but **the firmware never reads it**; the field always reads 0 |
+| **Temperature** | ams AS6221 | 16-bit, 1 Hz | External skin probe, hot-pluggable. Shown on Home and Trends in °C or °F (Settings); carried in °C everywhere else. Reads 0 while the probe is unplugged |
 | **Motion** | Bosch BMI323 | 6-axis | Accelerometer + gyroscope |
 | **Battery** | Maxim MAX17048 · TI BQ24074 | — | Fuel gauge and linear charger |
 
@@ -99,9 +99,12 @@ the tree and are electrically similar; v5 is the one actively built and tested.
 A single multicolour status LED sits beside the On/Off switch. Its red part
 is wired to the charger; the firmware drives the green and blue parts.
 
-Green and blue light only while the display is asleep. When the screen is on,
-it shows the device's state instead. Each colour has one meaning, and the
-number of flashes tells you which state:
+Green and blue mostly light while the display is asleep; when the screen is
+on, it shows the device's state instead. The exception is recording: the green
+recording flashes run with the screen on too, so a running recording is
+visible from any screen. (Every screen's status bar also shows a red **REC**
+badge while recording.) Each colour has one meaning, and the number of flashes
+tells you which state:
 
 - **Green:** your signal is being captured.
 - **Blue:** data is leaving the device.

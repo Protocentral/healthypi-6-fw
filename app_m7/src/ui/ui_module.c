@@ -142,13 +142,25 @@ void hpi_ui_request_sleep(void)
 	s_manual_sleep = true;
 }
 
-void hpi_ui_show_screen(enum hpi_ui_screen scr)
+/* Where each screen was last entered from, + 1 (0 = not known). Read by
+ * hpi_ui_go_back(): a sub-screen reachable from two places (HRV, from a Home
+ * chip or the Trends tab) must go back to whichever one it came from. */
+static uint8_t s_from[HPI_UI_SCREEN_COUNT];
+
+static void show_screen(enum hpi_ui_screen scr, bool record_from)
 {
 	if (scr >= HPI_UI_SCREEN_COUNT) {
 		return;
 	}
 	enum hpi_ui_screen prev = s_active;
 
+	if (record_from && prev != scr) {
+		s_from[scr] = (uint8_t)prev + 1;
+	}
+	if (prev != scr) {
+		LOG_INF("screen %d -> %d%s", (int)prev, (int)scr,
+			record_from ? "" : " (back)");
+	}
 	s_active = scr;
 	/* The browser's rows are rebuilt on every visit; free them on leaving. */
 	if (prev == HPI_UI_SCREEN_RECORDINGS && scr != HPI_UI_SCREEN_RECORDINGS) {
@@ -167,6 +179,20 @@ void hpi_ui_show_screen(enum hpi_ui_screen scr)
 	if (s_navbar) {
 		hpi_ui_navbar_set_active(s_navbar, scr);   /* no delete — safe in click cb */
 	}
+}
+
+void hpi_ui_show_screen(enum hpi_ui_screen scr)
+{
+	show_screen(scr, true);
+}
+
+void hpi_ui_go_back(enum hpi_ui_screen fallback)
+{
+	uint8_t from = s_from[s_active];
+	enum hpi_ui_screen to = (from != 0 && from - 1 != (uint8_t)s_active) ?
+				(enum hpi_ui_screen)(from - 1) : fallback;
+
+	show_screen(to, false);
 }
 
 /* Left/right swipe cycles the main waveform/data tabs (Home..Trends). "More"
@@ -642,12 +668,14 @@ static void ui_thread(void *a, void *b, void *c)
 			next_refresh = now + UI_REFRESH_MS;
 
 			/* Hide nav + block swipe while actively recording on the
-			 * Record screen, and on the Recordings browser (a
-			 * sub-screen with its own back chevron); restored on
-			 * stop / leaving. */
-			bool lock = ((s_active == HPI_UI_SCREEN_REC) &&
-				     hpi_recording_active()) ||
-				    s_active == HPI_UI_SCREEN_RECORDINGS;
+			 * Record screen; restored on stop / leaving. The
+			 * Recordings browser used to hide it too, so its back
+			 * chevron was the only way out -- and during a recording
+			 * that landed on this locked Rec screen, which read as
+			 * "back went nowhere". It keeps the nav now, like every
+			 * other sub-screen. */
+			bool lock = (s_active == HPI_UI_SCREEN_REC) &&
+				    hpi_recording_active();
 			if (lock != s_nav_locked) {
 				s_nav_locked = lock;
 				if (s_navbar) {
@@ -717,6 +745,7 @@ void hpi_ui_init(void)
 
 void hpi_ui_init(void) { }
 void hpi_ui_show_screen(enum hpi_ui_screen scr) { ARG_UNUSED(scr); }
+void hpi_ui_go_back(enum hpi_ui_screen fallback) { ARG_UNUSED(fallback); }
 void hpi_ui_request_sleep(void) { }
 void hpi_ui_set_brightness(uint8_t pct) { ARG_UNUSED(pct); }
 

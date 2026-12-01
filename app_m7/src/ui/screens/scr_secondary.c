@@ -50,7 +50,6 @@ static struct {
 	lv_obj_t   *setup;       /* idle view container   */
 	lv_obj_t   *active;      /* recording view container */
 	lv_obj_t   *bar;         /* shared status bar (retitled per state) */
-	lv_obj_t   *recdot;      /* status-bar red dot (recording) */
 	lv_obj_t   *sd_free;     /* setup: "N / M GB free" */
 	lv_obj_t   *sd_bar;      /* setup: used-fraction fill */
 	lv_obj_t   *err;         /* setup: start error line */
@@ -641,18 +640,9 @@ lv_obj_t *hpi_scr_record_create(lv_obj_t *parent)
 	lv_obj_clear_flag(root, LV_OBJ_FLAG_SCROLLABLE);
 	lv_obj_set_flex_flow(root, LV_FLEX_FLOW_COLUMN);
 
-	/* The shared status bar (title + clock + battery), with the recording dot
-	 * moved in ahead of the title. */
+	/* The shared status bar (title + clock + battery). Its "REC" badge is
+	 * common to every screen's bar now, so this one needs no dot of its own. */
 	s_rec.bar = hpi_ui_statusbar_create(root, "New Recording");
-
-	s_rec.recdot = lv_obj_create(hpi_ui_statusbar_left(s_rec.bar));
-	lv_obj_set_size(s_rec.recdot, 8, 8);
-	lv_obj_set_style_radius(s_rec.recdot, LV_RADIUS_CIRCLE, 0);
-	lv_obj_set_style_bg_color(s_rec.recdot, HPI_M3_ERROR, 0);
-	lv_obj_set_style_bg_opa(s_rec.recdot, LV_OPA_COVER, 0);
-	lv_obj_set_style_border_width(s_rec.recdot, 0, 0);
-	lv_obj_clear_flag(s_rec.recdot, LV_OBJ_FLAG_SCROLLABLE);
-	lv_obj_move_to_index(s_rec.recdot, 0);
 
 	/* Recording-error banner (hidden unless hpi_recording_has_error()),
 	 * directly under the status bar so it is the first thing on the screen.
@@ -759,7 +749,6 @@ void hpi_scr_record_refresh(void)
 
 	lv_obj_set_flag(s_rec.setup,  LV_OBJ_FLAG_HIDDEN, st.active);
 	lv_obj_set_flag(s_rec.active, LV_OBJ_FLAG_HIDDEN, !st.active);
-	lv_obj_set_flag(s_rec.recdot, LV_OBJ_FLAG_HIDDEN, !st.active);
 	hpi_ui_statusbar_set_title(s_rec.bar,
 				   st.active ? "Recording" : "New Recording");
 

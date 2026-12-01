@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: MIT
  *
  * Settings + Alert limits + OTA screens. Brightness and display sleep drive
- * the config service live; the theme is saved live and applied by a restart; the temperature unit is visual; alert thresholds
- * are local UI state with an explicit research-use caution (HealthyPi 6 is a
+ * the config service live; the theme is saved live and applied by a restart;
+ * the temperature unit is saved live and changes only what Home and Trends
+ * draw; alert thresholds are local UI state, not yet acted on by anything, with an explicit research-use caution (HealthyPi 6 is a
  * dev kit — not a medical alarm system). OTA shows the real firmware version
  * only — there is no on-device update transport.
  */
@@ -271,8 +272,8 @@ static void theme_card(lv_obj_t *body)
 
 /* ---- status LEDs -----------------------------------------------------------
  * Applies at once (the indicator service reads the mode each evaluation).
- * The LEDs only light while the display sleeps, so the choice is not visible
- * from this screen -- the note says so. */
+ * Only the recording flash shows while the display is awake; everything else
+ * waits for it to sleep -- the note says so. */
 static const char *const LED_LABEL[HPI_CONFIG_LED_COUNT] = { "NORMAL", "REC ONLY", "OFF" };
 static lv_obj_t *s_led_seg;
 
@@ -302,8 +303,39 @@ static void led_card(lv_obj_t *body)
 	lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
 	lv_obj_set_style_text_font(note, HPI_M3_FONT_CAPS_SM, 0);
 	lv_obj_set_style_text_color(note, HPI_M3_ON_SURFACE_VARIANT, 0);
-	lv_label_set_text(note, "Flash only while the display sleeps. "
+	lv_label_set_text(note, "Green flashes while recording, screen on or off. "
+			  "Other patterns show only while the display sleeps. "
 			  "REC ONLY shows just the recording, for overnight use.");
+}
+
+/* ---- temperature unit ------------------------------------------------------
+ * Display only: Home and Trends redraw in the chosen unit on their next
+ * refresh. Recordings, the stream and HealthyBridge stay in °C. */
+static const char *const TEMP_UNIT_LABEL[HPI_CONFIG_TEMP_COUNT] = {
+	"\xC2\xB0" "C", "\xC2\xB0" "F",
+};
+static lv_obj_t *s_unit_seg;
+
+static void temp_unit_cb(lv_event_t *e)
+{
+	int i = (int)(intptr_t)lv_event_get_user_data(e);
+
+	if (i < 0 || i >= HPI_CONFIG_TEMP_COUNT) {
+		return;
+	}
+	if (hpi_config_set_temp_unit((uint8_t)i) == 0) {
+		hpi_ui_segmented_select(s_unit_seg, i);
+	}
+}
+
+static void temp_unit_card(lv_obj_t *body)
+{
+	lv_obj_t *c = card(body);
+	lv_obj_t *r = row_head(c, HPI_SYM_TEMP, HPI_M3_SIG_TEMP, "Temperature unit");
+
+	s_unit_seg = hpi_ui_segmented_create(r, TEMP_UNIT_LABEL, HPI_CONFIG_TEMP_COUNT,
+					     hpi_config_temp_unit(), temp_unit_cb);
+	lv_obj_set_width(s_unit_seg, 2 * HPI_M3_TOUCH_MIN);
 }
 
 lv_obj_t *hpi_scr_settings_create(lv_obj_t *parent)
@@ -338,17 +370,10 @@ lv_obj_t *hpi_scr_settings_create(lv_obj_t *parent)
 	theme_card(body);
 	led_card(body);
 
-	/* Temperature unit -- inert: there is no temperature producer yet, so the
-	 * Temp chip reads "--" and there is nothing for a unit to apply to. */
-	lv_obj_t *tc = card(body);
-	lv_obj_t *tr = row_head(tc, HPI_SYM_TEMP, HPI_M3_SIG_TEMP, "Temperature unit");
-	static const char *const UNIT[] = { "\xC2\xB0" "C", "\xC2\xB0" "F" };
-	lv_obj_t *useg = hpi_ui_segmented_create(tr, UNIT, 2, 0, NULL);
-	lv_obj_set_width(useg, 2 * HPI_M3_TOUCH_MIN);
-	hpi_m3_apply_inert(useg);
+	temp_unit_card(body);
 
 	/* Entries. */
-	entry(body, HPI_SYM_ALERT, HPI_M3_ERROR, "Alert limits", "2 ACTIVE",
+	entry(body, HPI_SYM_ALERT, HPI_M3_ERROR, "Alert limits", "NOT ACTIVE",
 	      HPI_M3_ON_SURFACE_MUTED, HPI_UI_SCREEN_ALERT);
 	entry(body, HPI_SYM_DOWNLOAD, HPI_M3_ON_SURFACE_VARIANT, "About & updates",
 	      "v" APP_VERSION_STRING, HPI_M3_ON_SURFACE_MUTED,
@@ -436,8 +461,9 @@ lv_obj_t *hpi_scr_alert_create(lv_obj_t *parent)
 	lv_obj_set_style_text_font(wi, HPI_M3_FONT_ICON, 0);
 	lv_obj_set_style_text_color(wi, HPI_M3_ERROR, 0);
 	lv_obj_t *wt = lv_label_create(warn);
-	lv_label_set_text(wt, "HealthyPi 6 is a development kit. Alerts are visual "
-			  "aids for bench work \xE2\x80\x94 not a medical alarm "
+	lv_label_set_text(wt, "Not active yet: these limits are not saved and nothing "
+			  "alerts on them. HealthyPi 6 is a "
+			  "development kit \xE2\x80\x94 not a medical alarm "
 			  "system (no IEC 60601-1-8 conformance).");
 	lv_obj_set_style_text_font(wt, HPI_M3_FONT_LABEL, 0);
 	lv_obj_set_style_text_color(wt, HPI_M3_ERROR, 0);

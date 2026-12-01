@@ -10,6 +10,22 @@ Versions here are the **firmware** version reported by the device
 
 ## [Unreleased]
 
+## [1.1.2] — 2026-12-01
+
+Status-LED patterns, a REC badge on every screen, a working °F setting, and
+fixes from tester feedback, including a display freeze on "back" from Browse
+Recordings. M7 only. The M4 is rebuilt at 1.1.2 so both cores keep one
+version; its code is unchanged from 1.1.0. The ESP32-C6 image is unchanged.
+
+**Update** from 1.0.x or 1.1.x with
+`healthypi fw update --port <CDC1> --bundle <1.1.2 bundle>`.
+
+### Validation
+- On a v5 unit: °F on Home and Trends, the green recording flash and the REC
+  badge, and back from Browse Recordings to Rec.
+- The Browse freeze was reproduced and fixed on the bench with a filled
+  recordings list; LVGL heap peak measured at 274 KB of 1 MiB.
+
 ### Added
 - **Status-LED patterns while the display sleeps (M7).** Short, low-duty
   flashes say what the device is doing with the screen off:
@@ -25,13 +41,35 @@ Versions here are the **firmware** version reported by the device
     silent co-processor, a failed subsystem); fast alternating during a
     firmware update.
 
-  The LEDs are dark while the display is awake. A 0.5 s lamp test runs at
-  power-on. **Settings → Status LEDs** picks NORMAL, REC ONLY (only the
-  recording patterns, for overnight use) or OFF.
+  While the display is awake only the green recording flashes run, so a
+  running recording is visible from any screen; everything else waits for the
+  display to sleep. A 0.5 s lamp test runs at power-on. **Settings → Status
+  LEDs** picks NORMAL, REC ONLY (only the recording patterns, for overnight
+  use) or OFF.
+- **A REC badge in every screen's status bar** while a recording runs (grey
+  dot while paused). Only the Rec tab used to show it.
+- **°F.** Settings → Temperature unit now works and is saved. It changes what
+  Home and Trends show; recordings, the live stream and HealthyBridge stay
+  in °C.
 
 ### Fixed
 - **The blue LED was always on (v5).** It is wired active-low but was
   declared active-high, so the LED driver's "off" at boot lit it.
+- **The display froze on "back" from Browse Recordings.** The UI ran out of
+  LVGL memory: with a list of recordings loaded, the Rec screen could not get
+  the 54 KB drawing buffer it needs, and LVGL retried every frame forever, so
+  the screen stopped updating and ignored taps. The LVGL heap (in SDRAM) is
+  now 1 MiB instead of 240 KB; the measured peak was 274 KB.
+- **Browse Recordings keeps the nav bar.** It hid it, so the back arrow was
+  the only way out.
+- **Back arrows return to where you came from.** They went to a fixed screen,
+  so HRV opened from a Home chip went back to Trends.
+- **The Recordings refresh button pushed the status icons to the middle of
+  the bar.** It sits at the right edge now.
+- **Alert limits read "2 ACTIVE"** but nothing acts on them. The entry reads
+  NOT ACTIVE and the screen says so.
+- **The README said the temperature probe is never read.** It has been read
+  since 1.0.0 and is shown on Home and Trends.
 
 ## [1.1.1] — 2026-11-28
 

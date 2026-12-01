@@ -72,6 +72,16 @@ enum {
 uint8_t  hpi_config_led_mode(void);                    /* default NORMAL */
 int      hpi_config_set_led_mode(uint8_t m);           /* -EINVAL if out of range */
 
+/* Temperature unit for the display only. Everything that leaves the device --
+ * the bus, the .HP6 stream and recordings, HealthyBridge -- stays in °C. */
+enum {
+	HPI_CONFIG_TEMP_C = 0,
+	HPI_CONFIG_TEMP_F = 1,
+	HPI_CONFIG_TEMP_COUNT
+};
+uint8_t  hpi_config_temp_unit(void);                   /* default C */
+int      hpi_config_set_temp_unit(uint8_t u);          /* -EINVAL if out of range */
+
 const char *hpi_config_device_name(void);             /* default "HealthyPi 6" */
 int      hpi_config_set_device_name(const char *name);
 

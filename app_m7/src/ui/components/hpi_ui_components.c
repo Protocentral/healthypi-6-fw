@@ -13,6 +13,7 @@
 
 #include "core/sample_formats.h"   /* HP6_LEAD_OFF_* electrode mask */
 #include "services/power_service.h"
+#include "services/recording_service.h"
 #include "services/connectivity/healthybridge_service.h"
 #include "../ui_module.h"
 
@@ -133,7 +134,10 @@ lv_obj_t *hpi_ui_pc_logo_create(lv_obj_t *parent)
 static struct statusbar_inst {
 	lv_obj_t *bar;
 	lv_obj_t *left;      /* title/date + anything a screen puts ahead of it */
+	lv_obj_t *right;     /* status icons, battery, clock                     */
 	lv_obj_t *title;     /* the title label, or the date label when `date`  */
+	lv_obj_t *rec;       /* "● REC" group (hidden unless recording)         */
+	lv_obj_t *rec_dot;   /* its dot: red capturing, muted while paused       */
 	lv_obj_t *link;      /* ESP32 link glyph (hidden while the link is down) */
 	lv_obj_t *usb;       /* USB glyph (hidden while no host is attached)     */
 	lv_obj_t *charge;    /* charge bolt (hidden unless actively charging)    */
@@ -235,6 +239,19 @@ lv_obj_t *hpi_ui_statusbar_create(lv_obj_t *parent, const char *title)
 	 * the Link screen owns the real WiFi detail. */
 	struct statusbar_inst *b = (s_sb_n < SB_MAX) ? &s_sb[s_sb_n++] : NULL;
 
+	/* Recording, on every screen: only the Rec tab otherwise says so. */
+	lv_obj_t *rec = sb_group(right, LV_FLEX_ALIGN_CENTER);
+	lv_obj_set_style_pad_column(rec, HPI_M3_SPACE_1, 0);
+	lv_obj_t *rec_dot = lv_obj_create(rec);
+	lv_obj_set_size(rec_dot, 10, 10);
+	lv_obj_set_style_radius(rec_dot, HPI_M3_RADIUS_PILL, 0);
+	lv_obj_set_style_border_width(rec_dot, 0, 0);
+	lv_obj_set_style_bg_opa(rec_dot, LV_OPA_COVER, 0);
+	lv_obj_set_style_bg_color(rec_dot, HPI_M3_ERROR, 0);
+	lv_obj_clear_flag(rec_dot, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+	sb_text(rec, "REC", HPI_M3_ERROR);
+	lv_obj_add_flag(rec, LV_OBJ_FLAG_HIDDEN);
+
 	lv_obj_t *link = sb_icon(right, HPI_SYM_WIFI, HPI_M3_PRIMARY);
 	lv_obj_add_flag(link, LV_OBJ_FLAG_HIDDEN);
 	/* Shown only while a USB host is attached; hidden otherwise. */
@@ -256,7 +273,8 @@ lv_obj_t *hpi_ui_statusbar_create(lv_obj_t *parent, const char *title)
 		return bar;
 	}
 	*b = (struct statusbar_inst){
-		.bar = bar, .left = left, .title = t, .link = link,
+		.bar = bar, .left = left, .right = right, .title = t, .rec = rec, .rec_dot = rec_dot,
+		.link = link,
 		.usb = usb, .charge = charge, .batt = batt, .clock = clock,
 		.date = (title == NULL),
 	};
@@ -277,6 +295,13 @@ lv_obj_t *hpi_ui_statusbar_left(lv_obj_t *bar)
 	struct statusbar_inst *b = sb_find(bar);
 
 	return b ? b->left : NULL;
+}
+
+lv_obj_t *hpi_ui_statusbar_right(lv_obj_t *bar)
+{
+	struct statusbar_inst *b = sb_find(bar);
+
+	return b ? b->right : NULL;
 }
 
 /*
@@ -339,9 +364,26 @@ void hpi_ui_statusbar_refresh(void)
 	hpi_power_get(&p);
 
 	bool link_up = hpi_connectivity_ready();
+	struct hpi_recording_status rec;
+
+	hpi_recording_get_status(&rec);   /* plain field copies, never blocks */
+
+	/* 0 = hidden, 1 = capturing, 2 = paused. Restyle only on a change: a
+	 * style set invalidates the object even when the value is the same. */
+	static int8_t rec_shown = -1;
+	int8_t rec_now = !rec.active ? 0 : (rec.paused ? 2 : 1);
+	bool rec_changed = rec_now != rec_shown;
+
+	rec_shown = rec_now;
 
 	for (uint8_t i = 0; i < s_sb_n; i++) {
 		struct statusbar_inst *b = &s_sb[i];
+
+		if (rec_changed) {
+			lv_obj_set_flag(b->rec, LV_OBJ_FLAG_HIDDEN, rec_now == 0);
+			lv_obj_set_style_bg_color(b->rec_dot, rec_now == 2 ?
+						  HPI_M3_ON_SURFACE_MUTED : HPI_M3_ERROR, 0);
+		}
 
 		sb_label_set(b->clock, hhmm);
 		if (b->date) {
@@ -356,7 +398,9 @@ void hpi_ui_statusbar_refresh(void)
 static void subbar_back_cb(lv_event_t *e)
 {
 	intptr_t back = (intptr_t)lv_event_get_user_data(e);
-	hpi_ui_show_screen((enum hpi_ui_screen)back);
+
+	/* The screen this one was entered from; `back` only if that's unknown. */
+	hpi_ui_go_back((enum hpi_ui_screen)back);
 }
 
 lv_obj_t *hpi_ui_subbar_create(lv_obj_t *parent, const char *title, int back_to)
