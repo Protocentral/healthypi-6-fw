@@ -10,6 +10,22 @@ Versions here are the **firmware** version reported by the device
 
 ## [Unreleased]
 
+## [1.1.2] — 2026-12-01
+
+Status-LED patterns, a REC badge on every screen, a working °F setting, and
+fixes from tester feedback, including a display freeze on "back" from Browse
+Recordings. M7 only. The M4 is rebuilt at 1.1.2 so both cores keep one
+version; its code is unchanged from 1.1.0. The ESP32-C6 image is unchanged.
+
+**Update** from 1.0.x or 1.1.x with
+`healthypi fw update --port <CDC1> --bundle <1.1.2 bundle>`.
+
+### Validation
+- On a v5 unit: °F on Home and Trends, the green recording flash and the REC
+  badge, and back from Browse Recordings to Rec.
+- The Browse freeze was reproduced and fixed on the bench with a filled
+  recordings list; LVGL heap peak measured at 274 KB of 1 MiB.
+
 ### Added
 - **Status-LED patterns while the display sleeps (M7).** Short, low-duty
   flashes say what the device is doing with the screen off:
