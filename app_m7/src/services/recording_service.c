@@ -847,6 +847,9 @@ static int emit_event(uint16_t type, const char *note)
 
 int recording_add_event_text(const char *text)
 {
+    if (!IS_ENABLED(CONFIG_HPI_EVENT_MARKER)) {
+        return -ENOTSUP;
+    }
     return emit_event(HP6_EVENT_USER_MARK, text);
 }
 
@@ -1166,6 +1169,9 @@ int hpi_recording_stop(void)
 
 int hpi_recording_mark(void)
 {
+    if (!IS_ENABLED(CONFIG_HPI_EVENT_MARKER)) {
+        return -ENOTSUP;
+    }
     int rc = emit_event(HP6_EVENT_USER_MARK, NULL);
 
     if (rc > 0) {

@@ -57,15 +57,15 @@ enum hpi_button_action hpi_button_take_action(void)
 	return (enum hpi_button_action)atomic_set(&g_pending, HPI_BTN_NONE);
 }
 
-/* A short press that outlived the double-tap window. While recording this marks
- * the instant -- the same record the on-screen MARK button writes -- otherwise
- * it toggles display sleep. */
+/* A short press that outlived the double-tap window. While recording, with
+ * CONFIG_HPI_EVENT_MARKER, this marks the instant -- the same record the
+ * on-screen MARK button writes; otherwise it toggles display sleep. */
 static void single_work_fn(struct k_work *w)
 {
 	ARG_UNUSED(w);
 	g_await_second = false;
 
-	if (hpi_recording_active()) {
+	if (IS_ENABLED(CONFIG_HPI_EVENT_MARKER) && hpi_recording_active()) {
 		int seq = hpi_recording_mark();
 
 		if (seq >= 0) {

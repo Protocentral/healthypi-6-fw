@@ -32,7 +32,7 @@
  * PAUSE, MARK EVENT, STOP). Every control drives the recording service; the
  * screen keeps no recording state of its own beyond what the controls show.
  * MARK EVENT publishes HPI_EVT_USER_MARK (the hardware short-press mirrors
- * it). */
+ * it); both exist only with CONFIG_HPI_EVENT_MARKER. */
 
 /* Selectable channels, in display order. Respiration is part of the ECG
  * sample, so it shares the ECG switch. */
@@ -574,22 +574,29 @@ static void build_active(lv_obj_t *parent)
 	s_rec.pause_btn = rec_button(btns, LV_SYMBOL_PAUSE, "PAUSE",
 				     HPI_UI_BTN_CTA, pause_btn_cb);
 
-	/* Mark button: short press = mark, long press = note keyboard. */
-	lv_obj_t *mark_btn = rec_button(btns, HPI_SYM_HRV, "MARK EVENT",
-					HPI_UI_BTN_SECONDARY, rec_mark_cb);
-	/* Event marks are drawn green in the recording; the icon says so. */
-	lv_obj_set_style_text_color(lv_obj_get_child(mark_btn, 0), HPI_M3_SIG_RESP, 0);
-	lv_obj_add_event_cb(mark_btn, rec_mark_long_cb, LV_EVENT_LONG_PRESSED, NULL);
+	/* Mark button: short press = mark, long press = note keyboard. Not
+	 * built while CONFIG_HPI_EVENT_MARKER is off. */
+	if (IS_ENABLED(CONFIG_HPI_EVENT_MARKER)) {
+		lv_obj_t *mark_btn = rec_button(btns, HPI_SYM_HRV, "MARK EVENT",
+						HPI_UI_BTN_SECONDARY, rec_mark_cb);
+		/* Event marks are drawn green in the recording; the icon says so. */
+		lv_obj_set_style_text_color(lv_obj_get_child(mark_btn, 0),
+					    HPI_M3_SIG_RESP, 0);
+		lv_obj_add_event_cb(mark_btn, rec_mark_long_cb,
+				    LV_EVENT_LONG_PRESSED, NULL);
+	}
 
 	/* Stop with two-tap confirm: first tap arms, second tap confirms. */
 	s_rec.stop_btn = rec_button(btns, HPI_SYM_REC, "STOP & SAVE",
 				    HPI_UI_BTN_DANGER, stop_btn_cb);
 
-	lv_obj_t *hint = lv_label_create(s_rec.active);
-	lv_label_set_text(hint, "Hardware button: short press = mark event");
-	lv_obj_set_style_text_font(hint, HPI_M3_FONT_CAPS_SM, 0);
-	lv_obj_set_style_text_color(hint, HPI_M3_ON_SURFACE_FAINT, 0);
-	lv_obj_set_style_margin_top(hint, HPI_M3_SPACE_3, 0);
+	if (IS_ENABLED(CONFIG_HPI_EVENT_MARKER)) {
+		lv_obj_t *hint = lv_label_create(s_rec.active);
+		lv_label_set_text(hint, "Hardware button: short press = mark event");
+		lv_obj_set_style_text_font(hint, HPI_M3_FONT_CAPS_SM, 0);
+		lv_obj_set_style_text_color(hint, HPI_M3_ON_SURFACE_FAINT, 0);
+		lv_obj_set_style_margin_top(hint, HPI_M3_SPACE_3, 0);
+	}
 }
 
 /* NULL hides the line. */
