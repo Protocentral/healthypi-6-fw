@@ -161,6 +161,16 @@ static void show_screen(enum hpi_ui_screen scr, bool record_from)
 			record_from ? "" : " (back)");
 	}
 	s_active = scr;
+	/* Home and Live get no samples while hidden. Clear their traces on the
+	 * way back in, so a stale trace and a stale filter baseline are not
+	 * shown as if they were live data. */
+	if (prev != scr) {
+		if (scr == HPI_UI_SCREEN_HOME) {
+			hpi_scr_home_on_show();
+		} else if (scr == HPI_UI_SCREEN_LIVE) {
+			hpi_scr_live_on_show();
+		}
+	}
 	/* The browser's rows are rebuilt on every visit; free them on leaving. */
 	if (prev == HPI_UI_SCREEN_RECORDINGS && scr != HPI_UI_SCREEN_RECORDINGS) {
 		hpi_scr_recording_release();

@@ -370,6 +370,11 @@ void hpi_scr_home_push_ecg(int32_t lead_ii_uv, uint8_t lead_off)
 	render_lead_off(lead_off);
 }
 
+void hpi_scr_home_on_show(void)
+{
+	hpi_ui_waveform_reset(&s_ecg);
+}
+
 void hpi_scr_home_push_ppg(int32_t ir)
 {
 	ARG_UNUSED(ir);   /* PPG waveform moved to the Live tab; Home shows ECG only */

@@ -29,6 +29,10 @@ lv_obj_t *hpi_scr_home_create(lv_obj_t *parent);
 void hpi_scr_home_push_ecg(int32_t lead_ii_uv, uint8_t lead_off);
 void hpi_scr_home_push_ppg(int32_t ir);
 
+/* The screen is being shown again: clear the ECG trace (samples are not
+ * delivered while it is hidden). */
+void hpi_scr_home_on_show(void);
+
 /* Update the focal HR + the 2x2 vital chips from a bus vitals frame. Fields that
  * are not yet produced (RR/temp/HRV = 0) render an em-dash (truthful-data rule). */
 void hpi_scr_home_set_vitals(const struct hp6_vitals *v);
