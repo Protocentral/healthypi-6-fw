@@ -10,6 +10,36 @@ Versions here are the **firmware** version reported by the device
 
 ## [Unreleased]
 
+## [1.1.3] — 2026-12-02
+
+Waveforms start clean when you return to Home or Live, and event marking is
+switched off for now. M7 only. The M4 is rebuilt at 1.1.3 so both cores keep
+one version; its code is unchanged from 1.1.0. The ESP32-C6 image is
+unchanged.
+
+**Update** from 1.0.x or 1.1.x with
+`healthypi fw update --port <CDC1> --bundle <1.1.3 bundle>`.
+
+### Validation
+- On a v5 unit: returning to Home and Live clears the old trace and the new
+  one sweeps in from the start (tester confirmation, 2 Dec).
+
+### Changed
+- **Event marking is switched off** until it has been reviewed with legal and
+  the research users. The Rec screen no longer has a MARK EVENT button or its
+  note keyboard, and a short press of the hardware button while recording now
+  toggles display sleep, as it does when not recording. Pause and resume are
+  still recorded, and recordings that already contain marks still show them.
+  The feature is kept behind `CONFIG_HPI_EVENT_MARKER` (off).
+
+### Fixed
+- **Waveforms dropped out after returning to Home or Live.** Those screens
+  get no samples while another screen is shown. On return, the old trace
+  stayed up with new data joined onto it, and the waveform's baseline filter
+  was still set from before, so new samples were pinned to the edge of the
+  plot for a few seconds. The traces are now cleared and the filter restarted
+  when the screen is shown again, and when Live is resumed after a pause.
+
 ## [1.1.2] — 2026-12-01
 
 Status-LED patterns, a REC badge on every screen, a working °F setting,
