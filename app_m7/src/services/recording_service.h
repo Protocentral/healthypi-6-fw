@@ -71,8 +71,8 @@ void hpi_recording_get_status(struct hpi_recording_status *out);
  * Implemented here, not in the UI: the UI is a pure consumer, and every way of
  * marking (on-screen button, hardware button) must produce the same record.
  *
- * Returns the 1-based sequence number of the mark, or -EACCES when nothing is
- * recording (the caller should not report success). Safe from any thread;
+ * Returns the 1-based sequence number of the mark, -ENOTSUP when
+ * CONFIG_HPI_EVENT_MARKER is off, or -EACCES when nothing is recording (the caller should not report success). Safe from any thread;
  * never waits on the card. */
 int  hpi_recording_mark(void);
 

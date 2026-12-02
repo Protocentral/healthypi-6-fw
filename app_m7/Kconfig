@@ -28,6 +28,18 @@ config HPI_DEV_MODE
 	  builds — the production build asserts that shell/fs/log MCUmgr
 	  groups are absent. See FIRMWARE_REWRITE_BUILD_PLAN.md.
 
+config HPI_EVENT_MARKER
+	bool "User event markers (MARK EVENT button, hardware short-press)"
+	default n
+	help
+	  Lets the user mark an instant in a recording: the on-screen MARK
+	  EVENT button (long press adds a note) and a short press of the
+	  hardware button while recording. Off until the feature is cleared
+	  with legal and the research users. When n, the button is not shown,
+	  a hardware short-press toggles display sleep as it does when not
+	  recording, and the recording service refuses user marks. System
+	  events (pause/resume) are still recorded either way.
+
 config HPI_APP_BANNER
 	bool "Print boot banner (version, board, build) at startup"
 	default y
