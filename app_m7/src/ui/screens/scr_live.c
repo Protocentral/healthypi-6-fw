@@ -53,11 +53,18 @@ static struct {
 
 /* ---- control row ---- */
 
+static void lanes_reset(void);
+
 static void pause_cb(lv_event_t *e)
 {
 	ARG_UNUSED(e);
 	s_l.paused = !s_l.paused;
 	lv_label_set_text(s_l.pause_lbl, s_l.paused ? "RESUME" : "PAUSE");
+	if (!s_l.paused) {
+		/* Samples were dropped while paused: start clean rather than join
+		 * the frozen trace onto new data. */
+		lanes_reset();
+	}
 }
 
 /* An outlined pill showing a read-only setting (gain / sweep). */
@@ -253,6 +260,16 @@ static int32_t resp_lowpass(int32_t x)
 	return (int32_t)(s_resp_lp_q8 >> 8);
 }
 
+/* Blank all three traces and restart their filters (see
+ * hpi_ui_waveform_reset()). */
+static void lanes_reset(void)
+{
+	hpi_ui_waveform_reset(&s_l.ecg.wf);
+	hpi_ui_waveform_reset(&s_l.ppg.wf);
+	hpi_ui_waveform_reset(&s_l.resp.wf);
+	s_resp_lp_primed = false;
+}
+
 /* ---- screen ---- */
 
 lv_obj_t *hpi_scr_live_create(lv_obj_t *parent)
@@ -307,6 +324,13 @@ lv_obj_t *hpi_scr_live_create(lv_obj_t *parent)
 #endif
 
 	return root;
+}
+
+void hpi_scr_live_on_show(void)
+{
+	if (!s_l.paused) {
+		lanes_reset();
+	}
 }
 
 void hpi_scr_live_push_ecg(int32_t lead_ii_uv, int32_t resp_uv, uint8_t lead_off)

@@ -231,6 +231,12 @@ void hpi_ui_waveform_create(struct hpi_ui_waveform *w, lv_obj_t *parent,
 			    uint8_t bl_shift);
 /* Push one sample (call from the UI thread only). DC-blocks and auto-scales. */
 void hpi_ui_waveform_push(struct hpi_ui_waveform *w, int32_t v);
+/* Blank the trace and re-seed the DC-block on the next sample. For a screen
+ * that stopped receiving samples (hidden, paused): the old trace would be
+ * joined onto new data, and the stale baseline would pin the new samples to
+ * the edge of the window until it caught up. The auto-scale gain is kept, so
+ * the trace returns at its last size. UI thread only. */
+void hpi_ui_waveform_reset(struct hpi_ui_waveform *w);
 
 /* Redraw every waveform that received points since the last call. The UI loop
  * calls this once per pass, after draining the bus: a push only writes the

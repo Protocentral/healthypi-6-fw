@@ -1084,6 +1084,21 @@ void hpi_ui_waveform_push(struct hpi_ui_waveform *w, int32_t v)
 	}
 }
 
+void hpi_ui_waveform_reset(struct hpi_ui_waveform *w)
+{
+	if (!w->chart || !w->series) {
+		return;
+	}
+	/* POINT_NONE is not drawn: the chart is blank, as at boot, and the new
+	 * trace sweeps in from the right. Also rewinds the start point and
+	 * invalidates the chart. */
+	lv_chart_set_all_values(w->chart, w->series, LV_CHART_POINT_NONE);
+	w->primed  = false;
+	w->peak    = 0;
+	w->recount = 0;
+	w->dirty   = false;
+}
+
 /* ---- vitals tile ---- */
 void hpi_ui_vitals_tile_create(struct hpi_ui_vitals_tile *t, lv_obj_t *parent,
 			       const char *caption, lv_color_t value_color)
