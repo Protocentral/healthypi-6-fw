@@ -10,6 +10,34 @@ Versions here are the **firmware** version reported by the device
 
 ## [Unreleased]
 
+## [1.1.4] — 2026-12-21
+
+The Wi-Fi dashboard now shows complete, clean waveforms. ESP32-C6 only: the
+bundle carries HealthyBridge **1.2.1** (was 1.2.0). The M7 and M4 code is
+unchanged from 1.1.3; both cores are rebuilt at 1.1.4 so the release keeps one
+version.
+
+**Update** from 1.0.x or 1.1.x with
+`healthypi fw update --port <CDC1> --bundle <1.1.4 bundle>`.
+
+### Validation
+- On a v5 unit with the 1.2.1 C6 image: the dashboard ECG shows clean QRS and
+  P/T waves with no dense band, and the PPG pulses have no step-backs
+  (tester confirmation, 21 Dec).
+
+### Fixed
+- **Wi-Fi dashboard waveforms lost and repeated samples.** The page sized
+  both waveforms from the ECG sample count, but ECG runs at 500 S/s and PPG
+  at 250 S/s. Each update re-sent about 17 PPG samples the page already had,
+  drawn as small step-backs on the PPG trace, and dropped about 23 % of the
+  ECG. Each waveform is now streamed from its own position, so every sample
+  arrives once and in order (healthybridge-esp32 #9).
+- **A dense band over the dashboard ECG.** The dashboard plotted raw Lead II,
+  which carries a sample-to-sample alternation at 250 Hz. The device display
+  already averages pairs of samples to cancel it; the dashboard now does the
+  same (500 → 250 points/s). The alternation is still in the raw signal, in
+  recordings and the USB stream, and its source is not yet traced.
+
 ## [1.1.3] — 2026-12-02
 
 Waveforms start clean when you return to Home or Live, and event marking is
