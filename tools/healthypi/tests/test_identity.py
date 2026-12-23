@@ -26,7 +26,8 @@ from healthypi.transport.identity import Device, identify  # noqa: E402
 from smp_fake import ENOTSUP, READ, WRITE, FakeMcubootRecovery, FakeSMPDevice, Silence  # noqa: E402
 from test_fw import bundle_path, key  # noqa: E402,F401  (fixtures)
 
-INFO = {"sn": "x", "mdl": "HealthyPi 6", "hw": "v5", "fw": "1.1.4", "up": 1}
+INFO = {"sn": "x", "fw": "1.1.4", "gv": 1, "br": "v5", "hw": b"\x00", "m4fw": "", "espfw": "",
+        "up": 1}
 
 
 class HealthyPi6(FakeSMPDevice):

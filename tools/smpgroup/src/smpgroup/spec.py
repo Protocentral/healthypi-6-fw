@@ -28,20 +28,24 @@ class T(str, Enum):
 
     UINT = "uint"
     INT = "int"
+    FLOAT = "float"
     BOOL = "bool"
     TSTR = "tstr"
     BSTR = "bstr"
     MAP = "map"
+    LIST = "list"
 
     @property
     def py(self) -> type:
         return {
             T.UINT: int,
             T.INT: int,
+            T.FLOAT: float,
             T.BOOL: bool,
             T.TSTR: str,
             T.BSTR: bytes,
             T.MAP: dict,
+            T.LIST: list,
         }[self]
 
 
@@ -76,8 +80,26 @@ class Field:
     type: T
     doc: str = ""
     optional: bool = False
-    #: for ``T.MAP``, the keys of the nested map (empty = opaque map)
+    #: for ``T.MAP``, the keys of the nested map (empty = opaque map);
+    #: for ``T.LIST``, the keys of each element when the elements are maps
     nested: tuple["Field", ...] = ()
+    #: for ``T.LIST``, the type of each element when the elements are scalars
+    #: (neither ``item`` nor ``nested`` = opaque list)
+    item: T | None = None
+
+    def __post_init__(self) -> None:
+        if self.nested and self.type not in (T.MAP, T.LIST):
+            raise ValueError(f"{self.name}: nested keys on a {self.type.value} field")
+        if self.item is not None:
+            if self.type is not T.LIST:
+                raise ValueError(f"{self.name}: item type on a {self.type.value} field")
+            if self.nested:
+                raise ValueError(f"{self.name}: a list's elements are maps or scalars, not both")
+            if self.item in (T.MAP, T.LIST):
+                raise ValueError(
+                    f"{self.name}: describe a list of maps with nested=, and leave a "
+                    "list of lists opaque"
+                )
 
 
 @dataclass(frozen=True, slots=True)

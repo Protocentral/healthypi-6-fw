@@ -6,8 +6,8 @@
 A host-side protocol definition is a transcription of what the firmware does,
 and transcriptions rot. This module re-derives the facts from the C sources and
 reports where the spec disagrees: command ids, which commands are actually
-routed, the error-code table, and whether every declared CBOR key appears in
-*that command's* handler.
+routed and for which operations, the error-code table, and whether every
+declared CBOR key appears in *that command's* handler.
 
 Keys are scoped per command: the dispatch table names each op's handler
 function, and a key must appear in that function, in a function it calls within
@@ -37,16 +37,22 @@ from .spec import Field, Group, Op, Status
 class Sources:
     """Where the firmware's truth lives.
 
-    ``header``    -- declares ``<id_prefix><NAME> = 0x…`` and the error enum
+    ``header``    -- declares ``<id_prefix><NAME> = 0x…`` (or a decimal id) and
+                     the error enum
     ``dispatch``  -- the handler table, entries like ``[<id_prefix><NAME>] = {…}``
+                     with ``.mh_read =``/``.mh_write =`` or a positional
+                     ``{ read_fn, write_fn }``
     ``handlers``  -- the .c files that encode/decode CBOR keys
+
+    One file may be all three: see :meth:`single_file`.
     """
 
     header: Path
     dispatch: Path
     handlers: tuple[Path, ...]
     id_prefix: str
-    err_prefix: str
+    #: empty for a group that defines no error codes of its own
+    err_prefix: str = ""
     #: name of the C enum holding the group's error codes
     err_enum: str | None = None
 
@@ -56,7 +62,7 @@ class Sources:
         directory: str | Path,
         *,
         id_prefix: str,
-        err_prefix: str,
+        err_prefix: str = "",
         header: str | None = None,
         dispatch: str | None = None,
         err_enum: str | None = None,
@@ -75,6 +81,19 @@ class Sources:
             err_prefix=err_prefix,
             err_enum=err_enum,
         )
+
+    @classmethod
+    def single_file(
+        cls,
+        path: str | Path,
+        *,
+        id_prefix: str,
+        err_prefix: str = "",
+        err_enum: str | None = None,
+    ) -> "Sources":
+        """A group whose ids, dispatch table and handlers are in one .c file."""
+        p = Path(path)
+        return cls(p, p, (p,), id_prefix, err_prefix, err_enum)
 
     def exists(self) -> bool:
         return self.header.is_file() and self.dispatch.is_file()
@@ -102,19 +121,30 @@ class Report:
         return "spec/firmware drift:\n" + "\n".join(f"  - {p}" for p in self.problems)
 
 
+def _c_int(text: str) -> int:
+    """A C integer literal: hex, octal (leading 0) or decimal."""
+    if text[:2].lower() == "0x":
+        return int(text, 16)
+    return int(text, 8 if len(text) > 1 and text[0] == "0" else 10)
+
+
 def _declared_ids(src: Sources) -> dict[str, int]:
-    text = src.header.read_text()
-    pat = re.compile(re.escape(src.id_prefix) + r"([A-Z0-9_]+)\s*=\s*(0x[0-9A-Fa-f]+)")
-    return {m.group(1).lower(): int(m.group(2), 16) for m in pat.finditer(text)}
+    text = _strip_comments(src.header.read_text())
+    pat = re.compile(
+        r"\b" + re.escape(src.id_prefix) + r"([A-Z0-9_]+)\s*=\s*(0[xX][0-9A-Fa-f]+|\d+)"
+    )
+    return {m.group(1).lower(): _c_int(m.group(2)) for m in pat.finditer(text)}
 
 
 def _routed(src: Sources) -> set[str]:
-    text = src.dispatch.read_text()
+    text = _strip_comments(src.dispatch.read_text())
     pat = re.compile(r"\[" + re.escape(src.id_prefix) + r"([A-Z0-9_]+)\]\s*=")
     return {m.group(1).lower() for m in pat.finditer(text)}
 
 
 def _error_codes(src: Sources) -> dict[str, int]:
+    if not src.err_prefix:
+        return {}
     text = src.header.read_text()
     if src.err_enum and src.err_enum in text:
         text = text[text.index(src.err_enum) :]
@@ -125,7 +155,7 @@ def _error_codes(src: Sources) -> dict[str, int]:
 
 
 def _handler_text(src: Sources) -> str:
-    return "\n".join(p.read_text() for p in src.handlers if p.is_file())
+    return "\n".join(_strip_comments(p.read_text()) for p in src.handlers if p.is_file())
 
 
 _C_COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
@@ -176,15 +206,26 @@ def _functions(src: Sources) -> tuple[dict[str, str], dict[str, str]]:
 
 
 def _op_handlers(src: Sources) -> dict[tuple[str, Op], str]:
-    """``(command, op) -> handler function`` from the dispatch table."""
+    """``(command, op) -> handler function`` from the dispatch table.
+
+    Entries come in both C initialiser styles: designated
+    (``.mh_read = fn``) and positional (``{ read_fn, write_fn }``, the order of
+    ``struct mgmt_handler``).
+    """
     text = _strip_comments(src.dispatch.read_text())
     entry = re.compile(r"\[" + re.escape(src.id_prefix) + r"([A-Z0-9_]+)\]\s*=\s*\{([^}]*)\}")
     out: dict[tuple[str, Op], str] = {}
     for m in entry.finditer(text):
-        for op, slot in ((Op.READ, "mh_read"), (Op.WRITE, "mh_write")):
-            fn = re.search(r"\." + slot + r"\s*=\s*([A-Za-z_]\w*)", m.group(2))
-            if fn and fn.group(1) != "NULL":
-                out[(m.group(1).lower(), op)] = fn.group(1)
+        body = m.group(2)
+        positional = [] if "." in body else [p.strip() for p in body.split(",")]
+        for i, (op, slot) in enumerate(((Op.READ, "mh_read"), (Op.WRITE, "mh_write"))):
+            if positional:
+                name = positional[i] if i < len(positional) else ""
+            else:
+                fn = re.search(r"\." + slot + r"\s*=\s*([A-Za-z_]\w*)", body)
+                name = fn.group(1) if fn else ""
+            if re.fullmatch(r"[A-Za-z_]\w*", name) and name != "NULL":
+                out[(m.group(1).lower(), op)] = name
     return out
 
 
@@ -229,9 +270,9 @@ def check(group: Group, src: Sources, *, check_keys: bool = True) -> Report:
     rep.routed = _routed(src)
     rep.errors = _error_codes(src)
     handlers = _handler_text(src) if check_keys else ""
+    op_fn = _op_handlers(src)
     if check_keys:
         bodies, scope = _functions(src)
-        op_fn = _op_handlers(src)
 
     for cmd in group.commands:
         fw_id = rep.declared.get(cmd.name)
@@ -247,6 +288,13 @@ def check(group: Group, src: Sources, *, check_keys: bool = True) -> Report:
             rep.problems.append(
                 f"{cmd.name}: spec says {cmd.status.value}, firmware "
                 f"{'routes' if cmd.name in rep.routed else 'does not route'} it"
+            )
+        # Only where the table was understood: a macro entry names no handler.
+        fw_ops = {op for op in Op if (cmd.name, op) in op_fn}
+        if is_routed and fw_ops and fw_ops != set(cmd.ops):
+            rep.problems.append(
+                f"{cmd.name}: spec says {'/'.join(o.value for o in cmd.ops)}, firmware "
+                f"handles {'/'.join(o.value for o in Op if o in fw_ops)}"
             )
         if check_keys and cmd.status is Status.LIVE:
             for op in cmd.ops:
