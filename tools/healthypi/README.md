@@ -152,7 +152,9 @@ external programmer (FT232H, Raspberry Pi I2C, CH341A, Bus Pirate) and that
 programmer's own tool; nothing here drives one.
 
 `--port` is optional: CDC 1 is found by asking each serial port for an `os
-echo`, which only the control port answers. Every read verb takes `--json`.
+echo`, which only the control port answers, and then for the group that
+identifies the device: 64 for a HealthyPi 6, 65 for a HealthyLink Compute
+module on its own cable. A command for one never picks the other. Every read verb takes `--json`.
 
 ## Tests
 
