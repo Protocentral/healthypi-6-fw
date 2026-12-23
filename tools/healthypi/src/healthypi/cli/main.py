@@ -1817,6 +1817,11 @@ def build_parser() -> argparse.ArgumentParser:
         "Raspberry Pi I2C, CH341A, Bus Pirate): build the file with generate."
     )
 
+    # -- compute ------------------------------------------------------------
+    from .compute import register as add_compute
+
+    add_compute(sub)
+
     # -- test ---------------------------------------------------------------
     ts = sub.add_parser("test", help="the group-64 acceptance suite")
     tss = ts.add_subparsers(dest="verb", metavar="<verb>")

@@ -6,8 +6,11 @@
 The device enumerates two CDC ports from one cable. CDC 0 streams ``.HP6`` and
 answers nothing; CDC 1 speaks SMP. That asymmetry is the only reliable way to
 tell them apart -- port numbering differs by OS and by how many devices are
-plugged in -- so autodetect works by asking each candidate for an ``os echo``
-and keeping whichever replies.
+plugged in -- so autodetect asks each candidate for an ``os echo``.
+
+An echo alone does not make it a HealthyPi 6: a HealthyLink Compute module on
+its own USB cable answers one too. So autodetect then asks
+:mod:`~healthypi.transport.identity` which device replied.
 """
 
 from __future__ import annotations
@@ -19,6 +22,7 @@ from dataclasses import dataclass
 
 try:
     from serial import SerialTimeoutException
+    import smpclient.exceptions as smp_exceptions
     from smpclient import SMPClient
     from smpclient.requests.os_management import EchoWrite
     from smpclient.transport.serial import SMPSerialTransport
@@ -26,6 +30,10 @@ except ImportError as exc:  # pragma: no cover
     raise ImportError(
         "the device stack is not installed. Run: pip install 'healthypi[device]'"
     ) from exc
+
+#: What smpclient raises for a reply that fits none of a request's schemas.
+#: Older releases have no such class and let a TypeError/ValueError escape.
+_ValidationFailure = getattr(smp_exceptions, "SMPValidationException", ValueError)
 
 #: Max encoded SMP frame. Must not exceed the device's MCUmgr UART MTU -- a
 #: larger host frame is **silently dropped** by the device, not rejected. 256 is
@@ -84,17 +92,22 @@ def _reply_error(req, exc: Exception) -> "UnparseableReplyError":
 def catalog_timeout(req) -> float | None:
     """The per-request timeout the catalog states for this request, or None.
 
-    Group-64 commands that need more than the client's default carry it as
-    ``meta["timeout_s"]`` (the ``espfw_*`` set: 5 s). Resolving it here, in the
+    Commands of our own groups (64, and a Compute module's 65) that need more
+    than the client's default carry it as ``meta["timeout_s"]`` (the ``espfw_*``
+    set: 5 s). Resolving it here, in the
     one place every request passes through, means a caller cannot forget it --
     the 2.5 s default silently winning over a longer budget has bitten this
     project twice (the M4 commit in F8, and the wrapper bug noted below).
     """
-    from ..smp.catalog import BY_ID, GROUP_ID
+    from ..compute import catalog as compute
+    from ..smp import catalog as hpi
 
-    if getattr(type(req), "_GROUP_ID", None) != GROUP_ID:
-        return None
-    cmd = BY_ID.get(getattr(type(req), "_COMMAND_ID", -1))
+    commands = {hpi.GROUP_ID: hpi.COMMANDS, compute.GROUP_ID: compute.COMMANDS}
+    wanted = getattr(type(req), "_COMMAND_ID", None)
+    cmd = next(
+        (c for c in commands.get(getattr(type(req), "_GROUP_ID", None), ()) if c.cmd_id == wanted),
+        None,
+    )
     if cmd is None:
         return None
     t = cmd.meta.get("timeout_s")
@@ -132,7 +145,7 @@ class Connection:
             # A write the OS would not complete. Report it the way every caller
             # already handles "no answer": as a timeout, so retry logic applies.
             raise TimeoutError(f"serial write did not complete in {WRITE_TIMEOUT_S:.0f} s") from exc
-        except (TypeError, ValueError) as exc:
+        except (TypeError, ValueError, _ValidationFailure) as exc:
             # smpclient raises these out of its own error handling when a reply
             # matches none of a request's models. Re-raise as something that
             # says which command, and where to look.
@@ -216,16 +229,57 @@ async def _answers_smp(port: str, *, baud: int, timeout_s: float) -> bool:
         return False
 
 
-async def autodetect(*, baud: int = DEFAULT_BAUD, timeout_s: float = 2.0) -> str:
-    """Return the first port that answers ``os echo``."""
+async def _identify_port(port: str, *, baud: int, timeout_s: float):
+    """The :class:`~healthypi.transport.identity.Device` on a port that has just
+    answered an echo, or None if it stopped answering."""
+    from .identity import Device, identify
+
+    try:
+        async with SMPClient(make_transport(baud=baud), port) as client:
+            kind = await identify(Connection(client=client, port=port), timeout_s=timeout_s)
+    except Exception:
+        return None
+    return None if kind is Device.SILENT else kind
+
+
+async def autodetect(
+    *, baud: int = DEFAULT_BAUD, timeout_s: float = 2.0, want=None
+) -> str:
+    """Find the port of the wanted device, a HealthyPi 6 by default.
+
+    ``want`` is a :class:`~healthypi.transport.identity.Device`. A port that is
+    positively the *other* product is never returned. When looking for a
+    HealthyPi 6, a port that speaks SMP but has neither custom group is used if
+    nothing better answers: MCUboot serial recovery looks like that.
+    """
+    from .identity import Device
+
+    want = want or Device.HEALTHYPI6
     ports = candidates()
     if not ports:
         raise NoDeviceError(
             "no serial ports found. Is the device plugged in?"
         )
+    unidentified: str | None = None
+    others: list[str] = []
     for port in ports:
-        if await _answers_smp(port, baud=baud, timeout_s=timeout_s):
+        if not await _answers_smp(port, baud=baud, timeout_s=timeout_s):
+            continue
+        kind = await _identify_port(port, baud=baud, timeout_s=timeout_s)
+        if kind is want:
             return port
+        if kind in (Device.HEALTHYPI6, Device.COMPUTE):
+            others.append(f"{port} is a {kind.value}")
+        elif unidentified is None:
+            unidentified = port
+    if unidentified is not None and want is Device.HEALTHYPI6:
+        return unidentified
+    if others:
+        raise NoDeviceError(
+            f"no {want.value} found, and this command is for one. "
+            + "; ".join(others)
+            + "."
+        )
     raise NoDeviceError(
         "no port answered SMP. Tried:\n  "
         + "\n  ".join(ports)

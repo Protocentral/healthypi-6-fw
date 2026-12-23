@@ -10,6 +10,19 @@ Versions here are the **firmware** version reported by the device
 
 ## [Unreleased]
 
+### Host tools
+- **`healthypi compute`** manages a HealthyLink Compute (NPU) module over the
+  module's own USB cable: install and activate models, update its firmware, test
+  the data link, and make `.hlm` model packages. It replaces the module's separate
+  `hlc` tool. Install it with `pip install "protocentral-healthypi[compute]"`. It
+  has not yet been run against a real module.
+- **Fixed: `healthypi fw recover` could write a HealthyPi 6 image to a Compute
+  module.** It took any device that refused a HealthyPi 6 command for the
+  bootloader, and port detection took any device that answered an echo. Both now
+  identify the device first. MCUboot recovery works as before.
+- `smpgroup` 0.2 describes list and float fields, and groups kept in a single
+  source file. A reply field called `version` no longer loses its value.
+
 ## [1.1.4] — 2026-12-21
 
 The Wi-Fi dashboard now shows complete, clean waveforms. ESP32-C6 only: the
