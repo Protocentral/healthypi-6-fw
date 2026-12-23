@@ -92,17 +92,22 @@ def _reply_error(req, exc: Exception) -> "UnparseableReplyError":
 def catalog_timeout(req) -> float | None:
     """The per-request timeout the catalog states for this request, or None.
 
-    Group-64 commands that need more than the client's default carry it as
-    ``meta["timeout_s"]`` (the ``espfw_*`` set: 5 s). Resolving it here, in the
+    Commands of our own groups (64, and a Compute module's 65) that need more
+    than the client's default carry it as ``meta["timeout_s"]`` (the ``espfw_*``
+    set: 5 s). Resolving it here, in the
     one place every request passes through, means a caller cannot forget it --
     the 2.5 s default silently winning over a longer budget has bitten this
     project twice (the M4 commit in F8, and the wrapper bug noted below).
     """
-    from ..smp.catalog import BY_ID, GROUP_ID
+    from ..compute import catalog as compute
+    from ..smp import catalog as hpi
 
-    if getattr(type(req), "_GROUP_ID", None) != GROUP_ID:
-        return None
-    cmd = BY_ID.get(getattr(type(req), "_COMMAND_ID", -1))
+    commands = {hpi.GROUP_ID: hpi.COMMANDS, compute.GROUP_ID: compute.COMMANDS}
+    wanted = getattr(type(req), "_COMMAND_ID", None)
+    cmd = next(
+        (c for c in commands.get(getattr(type(req), "_GROUP_ID", None), ()) if c.cmd_id == wanted),
+        None,
+    )
     if cmd is None:
         return None
     t = cmd.meta.get("timeout_s")
