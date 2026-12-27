@@ -423,8 +423,9 @@ async def update_firmware(
         if boot.fw == before.fw:
             raise DeviceError(
                 f"THE UPDATE DID NOT TAKE. The module came back on {boot.fw}, the version "
-                f"it ran before, not {image.version_str}. The new image was tried and did "
-                "not confirm itself, so the bootloader reverted to the old one."
+                f"it ran before, not {image.version_str}. Either the bootloader rejected the "
+                "new image, for example because it is not signed with a key this module "
+                "trusts, or the image started, did not confirm itself, and was reverted."
             )
         raise DeviceError(
             f"the module came back reporting version {boot.fw!r}, and this image is "

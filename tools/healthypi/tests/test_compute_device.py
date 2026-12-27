@@ -352,6 +352,8 @@ def test_gives_up_after_one_retry():
 def test_a_revert_is_reported_plainly():
     err = str(refused(FakeModule(boots_new=False)))
     assert "DID NOT TAKE" in err and "reverted" in err and "1.0.0" in err
+    # The module looks the same after a bad signature, so the message names both.
+    assert "rejected" in err and "signed" in err
 
 
 def test_booted_but_unconfirmed():
