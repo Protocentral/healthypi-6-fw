@@ -871,6 +871,23 @@ not at build time.**
 SPI is the only transport. `app_m7/src/healthylink/npu_uart_host.c` is a parked
 host half with no module counterpart; `CONFIG_HPI_NPU_UART` defaults to `n`.
 
+### 12.6 Managing the module from a computer
+
+Models and the module's own firmware are loaded over the **module's USB cable**,
+not through the HealthyPi 6. The host tool has the commands for it:
+
+```bash
+pip install "protocentral-healthypi[compute]"
+healthypi compute model push beats.hlm --activate
+healthypi compute fw update --image zephyr.signed.bin
+healthypi compute boot
+```
+
+They refuse to write to a HealthyPi 6, and `healthypi fw` refuses to write to the
+module. All verbs, and how to build a `.hlm` package:
+[`tools/healthypi/README.md`](../tools/healthypi/README.md#compute--the-healthylink-compute-module).
+These commands have not yet been run against a real module.
+
 ---
 
 ## 13. EEG module

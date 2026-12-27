@@ -103,8 +103,8 @@ async def recover(bundle: Bundle, target: Target, *, pubkey=None, log: Log = _st
     """Flash the M7 from within the bootloader's serial recovery mode."""
     from smpclient.requests.os_management import ResetWrite
 
-    from ..smp.group64 import g, is_error
     from ..transport import serial_smp
+    from ..transport.identity import Device, identify
 
     log(f"  {bundle.authenticate(pubkey)}")
     image = bundle.read_image("m7")
@@ -116,22 +116,27 @@ async def recover(bundle: Bundle, target: Target, *, pubkey=None, log: Log = _st
         target.port, baud=target.baud, frame_size=target.frame_size
     )
     try:
-        # Which side of the reboot is this port on? The application answers
-        # group 64; MCUboot's serial recovery does not implement it. That is a
-        # protocol fact, so it holds regardless of USB VID/PID -- which the
-        # application and the bootloader deliberately share, there being one
-        # allocated pid.codes PID. Getting this wrong used to mean an obscure
-        # failure mid-upload; now it is one line before anything is written.
-        try:
-            probe = await asyncio.wait_for(conn.request(g.device_info()), timeout=3)
-            if not is_error(probe):
-                raise UpdateError(
-                    f"{conn.port} is the APPLICATION, not the bootloader.\n"
-                    "  Run `healthypi fw update` to update normally, or "
-                    "`healthypi fw enter-recovery` first if that is what you meant."
-                )
-        except asyncio.TimeoutError:
-            pass  # no group 64 -> bootloader, which is what we want
+        # Which device, and which side of the reboot, is this port on? Asked of
+        # the protocol rather than the USB IDs, which the application and the
+        # bootloader deliberately share. MCUboot's serial recovery has neither
+        # custom group and says so with a bare ENOTSUP, so anything else in
+        # reply to group 64 is a running application -- an *error* reply
+        # included -- and any reply to group 65 is a Compute module, which
+        # would accept this upload and be left with a HealthyPi 6 image.
+        kind = await identify(conn)
+        if kind is Device.HEALTHYPI6:
+            raise UpdateError(
+                f"{conn.port} is the APPLICATION, not the bootloader.\n"
+                "  Run `healthypi fw update` to update normally, or "
+                "`healthypi fw enter-recovery` first if that is what you meant."
+            )
+        if kind is Device.COMPUTE:
+            raise UpdateError(
+                f"{conn.port} is a HealthyLink Compute module, not a HealthyPi 6 "
+                "in recovery. Nothing was written.\n"
+                "  Pass the port of the HealthyPi 6: in recovery it is a single "
+                'CDC port named "HealthyPi 6 Recovery".'
+            )
 
         t0 = time.monotonic()
         async for off in conn.client.upload(image, slot=0):

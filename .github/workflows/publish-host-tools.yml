@@ -54,7 +54,7 @@ jobs:
         # this commit's firmware sources -- a release is never built from a
         # commit whose catalog disagrees with the firmware.
         run: |
-          pip install -e tools/smpgroup -e "tools/healthypi[device,dev]"
+          pip install -e tools/smpgroup -e "tools/healthypi[compute,dev]"
           pytest -q tools/smpgroup/tests
           pytest -q tools/healthypi/tests
 

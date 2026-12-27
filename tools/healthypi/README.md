@@ -12,6 +12,7 @@ has different verbs, so `hpi ...` in any instruction means the device shell and
 ```bash
 pip install protocentral-healthypi            # library only, stdlib deps
 pip install "protocentral-healthypi[device]"  # + smpclient/pyserial/cryptography
+pip install "protocentral-healthypi[compute]" # + cbor2/PyYAML/numpy, for the Compute module
 
 # from a checkout: install smpgroup from the same checkout, not from PyPI
 pip install -e tools/smpgroup -e "tools/healthypi[device]"
@@ -30,8 +31,9 @@ pip install -e tools/smpgroup -e "tools/healthypi[device]"
 | `healthypi.fw` | ✅ firmware bundles (zip), M7+M4 update, MCUboot serial recovery |
 | `healthypi.hw` | ✅ HealthyLink module EEPROM images |
 | `healthypi.testing` | ✅ the group-64 acceptance suite, importable |
+| `healthypi.compute` | ✅ the HealthyLink Compute (NPU) module, on its own USB cable. Tested against a simulated module; not yet run on a real one |
 
-**171 tests, no hardware required.**
+The test suite needs no hardware.
 
 `healthypi.fw`'s offline half (bundle create, verify, and refusing a tampered or
 wrongly-signed one) is covered by tests. **Its device half — upload, commit,
@@ -136,6 +138,11 @@ healthypi test soak --iterations 60000     # 0 errors, p99 < 50 ms
 healthypi hl eeprom generate -m EEG-8CH -n "EEG-8CH" -s 10001 -o eeprom.bin
 healthypi hl eeprom read eeprom.bin        # non-zero exit on a bad CRC
 healthypi hl eeprom stack --modules EEG-8CH TRIGGER-IO AI-ACCELERATOR
+
+# a HealthyLink Compute module, on its OWN USB cable
+healthypi compute boot                     # version, slot, update state
+healthypi compute model push beats.hlm --activate
+healthypi compute package inspect beats.hlm           # no module needed
 ```
 
 Update order is `m4 → m7 → reset → esp32c6`. The C6 goes last: its new image is
@@ -152,14 +159,62 @@ external programmer (FT232H, Raspberry Pi I2C, CH341A, Bus Pirate) and that
 programmer's own tool; nothing here drives one.
 
 `--port` is optional: CDC 1 is found by asking each serial port for an `os
-echo`, which only the control port answers. Every read verb takes `--json`.
+echo`, which only the control port answers, and then for the group that
+identifies the device: 64 for a HealthyPi 6, 65 for a HealthyLink Compute
+module on its own cable. A command for one never picks the other. Every read verb takes `--json`.
+
+## `compute` — the HealthyLink Compute module
+
+`healthypi compute` manages the module directly, over the **module's own USB
+cable**. `healthypi module` and `healthypi hl` are different: they reach a module
+slot through the HealthyPi 6. The module has two serial ports, found by USB id:
+
+| Commands | Port | Protocol |
+|---|---|---|
+| `compute ping / boot / stats`, `compute model …`, `compute fw …` | second | MCUmgr (group 65) |
+| `compute link …` | first | HLink, the data link; for bench tests |
+| `compute package …` | none | `.hlm` files on this computer |
+
+```bash
+healthypi compute model list
+healthypi compute model push beats.hlm --activate    # stays active after a restart
+healthypi compute fw update --image zephyr.signed.bin
+
+healthypi compute link run --testset set.bin         # passes only on full agreement
+healthypi compute link stream --synthetic 60         # real-time ECG with known beats
+healthypi compute link stream --hp6 REC0001.HP6
+
+healthypi compute package pack net_rel.bin --rt-version 1.1.3-275 --manifest net.yaml
+healthypi compute package doctor --sdk ../healthylink-compute-fw
+healthypi compute package build net.tflite --sdk ../healthylink-compute-fw --manifest net.yaml
+```
+
+Things to know:
+
+- Commands on the second port identify the device first, and refuse a HealthyPi 6
+  before writing. `compute link` cannot ask, so it refuses by USB id.
+- With two modules connected, or another ST device with the same USB id, pass
+  `--port`.
+- A model is known by the name **in its package**. `push --name` changes only the
+  file name on the module.
+- `fw update` succeeds only once the new version is running, confirmed and
+  copied to slot 0. If the last step fails, run `compute fw promote`. The image
+  must have a higher version than the running one, because the bootloader starts
+  only the higher of its two.
+- `package build` runs ST Edge AI Core, which you install yourself. The compiler
+  profile and memory-pool files come from the module firmware checkout given with
+  `--sdk`; they are not part of this package.
+
+Exit codes: 0 done, 1 bad input or a local problem, 2 the module refused or a test
+failed, 3 no module or no answer, 4 a package is not installed.
 
 ## Tests
 
 ```bash
-pytest -q                                    # 171 tests, no hardware
+pytest -q                                    # no hardware
 PYTHONPATH=src python3 -m pytest -m hw --port /dev/tty.usbmodem…3   # (P3+)
 ```
 
 The drift tests skip cleanly outside the firmware tree, so the package stays
-testable standalone.
+testable standalone. The ones for the Compute module need a checkout of its
+firmware, named by `HEALTHYLINK_COMPUTE_SRC`; without it they are skipped.

@@ -31,10 +31,18 @@ classifiers = [
 # Deliberately empty. healthypi.hp6 and healthypi.smp.catalog are stdlib-only so
 # that offline decoding and the firmware drift check never need a device stack
 # installed. Everything that talks to hardware lives behind an extra.
-dependencies = ["smpgroup>=0.1"]
+dependencies = ["smpgroup>=0.2"]
 
 [project.optional-dependencies]
-device = ["smpgroup[smp]>=0.1", "smpclient>=2.0", "pyserial>=3.5", "cryptography>=42"]
+device = ["smpgroup[smp]>=0.2", "smpclient>=2.0", "pyserial>=3.5", "cryptography>=42"]
+# A HealthyLink Compute module on its own USB cable: the device stack, plus what
+# model packages (cbor2, PyYAML) and the streaming test (numpy) need.
+compute = [
+    "protocentral-healthypi[device]",
+    "cbor2>=5.6",
+    "PyYAML>=6",
+    "numpy>=1.24",
+]
 analysis = ["pyarrow>=15"]
 dev = ["pytest>=8"]
 

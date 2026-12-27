@@ -605,3 +605,172 @@ def test_foreign_code_is_named_from_the_typed_rc():
             rc = OsRc.RTC_NOT_SET
 
     assert format_error(DEMO, Typed()) == "RTC_NOT_SET (group 0, rc 4)"
+
+
+# --------------------------------------------- 0.2: lists, floats, layouts ---
+
+TENSOR = (Field("shape", T.LIST, item=T.UINT), Field("scale", T.FLOAT))
+ONE_FILE_GROUP = Group(
+    group_id=65,
+    name="zoo",
+    commands=(
+        Command(0, "list", (R,), response=(
+            Field("models", T.LIST, nested=(Field("name", T.TSTR), *TENSOR)),
+            Field("labels", T.LIST, item=T.TSTR),
+            Field("extra", T.LIST, optional=True),
+        )),
+        Command(10, "rm", (W,), request=(Field("name", T.TSTR),),
+                response=(Field("rc", T.INT),)),
+    ),
+)
+
+ONE_FILE = """
+/* 0 list: rsp {"phantom": uint}
+ *   [ZOO_ID_GHOST] = { cmd_ghost, NULL }, ZOO_ID_GHOST = 7 */
+#include <x.h>
+enum zoo_id {
+	ZOO_ID_LIST = 0,
+	ZOO_ID_RM = 10, // ZOO_ID_OLD = 3
+};
+
+static bool put_tensor(void *z)
+{
+	return put(z, "shape") && put_f(z, "scale");
+}
+
+static int cmd_list(struct smp_streamer *ctxt)
+{
+	put(z, "models"); put(z, "name"); put_tensor(z); put(z, "labels"); put(z, "extra");
+	return 0;
+}
+
+static int cmd_rm(struct smp_streamer *ctxt)
+{
+	get(z, "name");
+	return put(z, "rc");
+}
+
+static const struct mgmt_handler zoo_handlers[] = {
+	[ZOO_ID_LIST] = { cmd_list, NULL },
+	[ZOO_ID_RM] = { NULL, cmd_rm },
+};
+"""
+
+
+@pytest.fixture
+def one_file(tmp_path):
+    from smpgroup.drift import Sources
+
+    def write(text=ONE_FILE):
+        path = tmp_path / "zoo.c"
+        path.write_text(text)
+        return Sources.single_file(path, id_prefix="ZOO_ID_")
+
+    return write
+
+
+def test_single_file_decimal_ids_and_positional_handlers(one_file):
+    from smpgroup.drift import check
+
+    rep = check(ONE_FILE_GROUP, one_file())
+    assert rep.ok, str(rep)
+    assert rep.declared == {"list": 0, "rm": 10}      # comments do not declare
+    assert rep.routed == {"list", "rm"} and rep.errors == {}
+
+
+@pytest.mark.parametrize("old,new,expect", [
+    ("ZOO_ID_RM = 10", "ZOO_ID_RM = 11", "spec id 0x000a != firmware 0x000b"),
+    ("{ NULL, cmd_rm }", "{ cmd_rm, NULL }", "rm: spec says write, firmware handles read"),
+    ("{ NULL, cmd_rm }", "{ cmd_rm, cmd_rm }", "rm: spec says write, firmware handles read/write"),
+    ('put_f(z, "scale")', 'put_f(z, "scl")', "list: key 'scale' does not appear"),
+    ('put(z, "labels")', 'put(z, "names")', "list: key 'labels' does not appear"),
+])
+def test_single_file_drift_is_caught(one_file, old, new, expect):
+    from smpgroup.drift import check
+
+    assert old in ONE_FILE
+    rep = check(ONE_FILE_GROUP, one_file(ONE_FILE.replace(old, new)))
+    assert expect in str(rep)
+
+
+def test_a_key_only_in_a_comment_does_not_count(one_file):
+    from dataclasses import replace
+
+    from smpgroup.drift import check
+
+    cmd = ONE_FILE_GROUP.by_name("list")
+    grp = replace(ONE_FILE_GROUP, commands=(
+        replace(cmd, response=(*cmd.response, Field("phantom", T.UINT))),
+        ONE_FILE_GROUP.by_name("rm")))
+    assert "key 'phantom' does not appear" in str(check(grp, one_file()))
+
+
+@pytest.mark.parametrize("kw", [
+    dict(type=T.UINT, item=T.UINT),
+    dict(type=T.TSTR, nested=(Field("a", T.UINT),)),
+    dict(type=T.LIST, item=T.UINT, nested=(Field("a", T.UINT),)),
+    dict(type=T.LIST, item=T.MAP),
+])
+def test_contradictory_field_shapes_are_rejected(kw):
+    with pytest.raises(ValueError):
+        Field("x", **kw)
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_list_and_float_reply(strict):
+    pytest.importorskip("smpclient")
+    import cbor2
+    from pydantic import ValidationError
+    from smp.header import OP, Flag, Header, Version
+
+    from smpgroup.build import build
+
+    cls = build(ONE_FILE_GROUP, strict=strict).list.Response
+
+    def load(body):
+        raw = cbor2.dumps(body)
+        return cls.loads(bytes(Header(op=OP.READ_RSP, version=Version.V2, flags=Flag(0),
+                                      length=len(raw), group_id=65, sequence=0,
+                                      command_id=0)) + raw)
+
+    model = {"name": "m", "shape": [1, 187, 1], "scale": 0.5}
+    r = load({"models": [model, {**model, "scale": 1}], "labels": ["N", "S"]})
+    assert r.models[0].shape == [1, 187, 1] and r.models[1].scale == 1.0
+    assert r.labels == ["N", "S"] and r.extra is None
+    assert load({"models": [], "labels": [], "extra": [1, "x"]}).extra == [1, "x"]
+
+    with pytest.raises(ValidationError):
+        load({"models": [{**model, "shape": ["wide"]}], "labels": []})
+    newer = {"models": [{**model, "new": 1}], "labels": []}
+    if strict:
+        with pytest.raises(ValidationError):
+            load(newer)
+    else:
+        assert load(newer).models[0].name == "m"
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_a_reply_field_called_version_is_not_lost(strict):
+    """smp keeps the protocol version in an attribute of that name."""
+    pytest.importorskip("smpclient")
+    import cbor2
+    from smp.header import OP, Flag, Header, Version
+
+    from smpgroup.build import build
+
+    def group(**kw):
+        return Group(group_id=65, name="x", commands=(Command(1, "info", (R,), **kw),))
+
+    fields = (Field("version", T.TSTR), Field("sequence", T.UINT, optional=True))
+    cls = build(group(response=fields), strict=strict).info.Response
+    for body in ({"version": "2.1"}, {"version": "2.1", "sequence": 7}):
+        raw = cbor2.dumps(body)
+        r = cls.loads(bytes(Header(op=OP.READ_RSP, version=Version.V2, flags=Flag(0),
+                                   length=len(raw), group_id=65, sequence=3, command_id=1)) + raw)
+        assert (r.version_, r.sequence_) == ("2.1", body.get("sequence"))
+        assert (r.version, r.sequence) == (Version.V2, 3)
+        dumped = r.model_dump(by_alias=True, exclude_none=True,
+                              exclude={"header", "version", "sequence", "smp_data"})
+        assert dumped == body
+    with pytest.raises(ValueError, match="version"):
+        build(group(request=fields))

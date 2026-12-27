@@ -522,6 +522,8 @@ so a hanging image never reaches a bundle.
   answers group 64, the bootloader does not. `healthypi fw recover` probes
   exactly that and reports a wrong port before writing anything, which is more
   robust than matching descriptors and does not consume a second allocation.
+  It also probes group 65 and refuses a HealthyLink Compute module on its own
+  USB cable, which would otherwise accept the same image upload.
 - The retained flag lives in **backup SRAM** (VBAT-backed, D3 domain) with a
   `"HP6B"` prefix and a checksum, so an uninitialised area on a first power-on
   cannot read as “enter recovery”. Both MCUboot and the application take its

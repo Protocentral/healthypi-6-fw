@@ -71,6 +71,15 @@ MY_GROUP = Group(
 `T.MAP` fields take `nested=(...)` for maps whose keys you know; nested maps
 follow the same unknown-key policy as the reply that contains them.
 
+`T.LIST` fields take `item=` for a list of scalars, or `nested=(...)` for a list
+of maps:
+
+```python
+Field("shape", T.LIST, item=T.UINT)                      # [1, 187, 1]
+Field("models", T.LIST, nested=(Field("name", T.TSTR),   # [{"name": …, …}, …]
+                                Field("scale", T.FLOAT)))
+```
+
 ### 2. Generate the wire classes
 
 ```python
@@ -104,6 +113,10 @@ the error classes, so a tolerant success class would otherwise accept an error
 reply to any command that has no reply fields. Keeping the spec complete is the
 drift checker's job (below), not the runtime's.
 
+A reply field called `version` or `sequence` collides with the message envelope
+that `smp` keeps under those names. It is available as `version_` / `sequence_`,
+and `model_dump(by_alias=True)` gives its real name back.
+
 ### 3. Check the spec against the firmware
 
 This is the part you will not find elsewhere. Point it at the Zephyr sources
@@ -125,9 +138,15 @@ report = check(MY_GROUP, SRC)
 assert report.ok, str(report)
 ```
 
+If one `.c` file holds the ids, the dispatch table and the handlers, use
+`Sources.single_file("smp_acme.c", id_prefix="ACME_CMD_")`. Ids may be hex or
+decimal, and dispatch entries designated (`.mh_read = fn`) or positional
+(`{ read_fn, write_fn }`).
+
 It catches:
 
 - a command id that changed
+- an operation (read or write) the spec and the dispatch table disagree about
 - a command the firmware declares but your spec doesn't have (or vice versa)
 - a command your spec calls live that the firmware never dispatches
 - an error code that moved, was renamed, or is missing from either side
@@ -171,8 +190,13 @@ read-only command: all rejected when the `Group` is built, not at runtime.
 
 ## Status
 
-0.1.0, alpha. Extracted from the HealthyPi 6 firmware project, where it
+0.2.0, alpha. Extracted from the HealthyPi 6 firmware project, where it
 describes a 40-id management group across four host tools and is checked against
 the firmware on every CI run.
+
+**0.2.0** adds list and float fields, decimal command ids, positional dispatch
+entries, `Sources.single_file` and the read/write check. Specs written for
+0.1.0 work unchanged, but the drift checker is stricter: it now ignores
+commented-out ids and table entries.
 
 The API may change before 1.0. Issues and PRs welcome.

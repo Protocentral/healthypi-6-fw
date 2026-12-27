@@ -20,6 +20,7 @@ from typing import Any, Mapping
 
 try:
     from pydantic import BaseModel, ConfigDict, create_model, model_validator
+    from pydantic import Field as ModelField
     from smp import error as smperror
     from smp.message import ReadRequest, ReadResponse, WriteRequest, WriteResponse
 except ImportError as exc:  # pragma: no cover
@@ -27,7 +28,7 @@ except ImportError as exc:  # pragma: no cover
         "smpgroup.build needs the SMP stack: pip install 'smpgroup[smp]'"
     ) from exc
 
-from .spec import Command, Field, Group, Op, Status
+from .spec import Command, Field, Group, Op, Status, T
 
 _BASES = {
     (Op.READ, "req"): ReadRequest,
@@ -73,8 +74,33 @@ def _tolerant(base: type) -> type:
     return Tolerant
 
 
+#: Names ``smp`` uses for the envelope of every message, and so cannot also be a
+#: reply's own field: ``smp`` overwrites ``version`` with the protocol version
+#: and rejects ``sequence``. A reply field so named becomes ``version_``.
+_ENVELOPE = ("version", "sequence")
+
+
+def _renaming(base: type) -> type:
+    """``base`` with colliding CBOR keys moved to their trailing-underscore names."""
+
+    class Renaming(base):  # type: ignore[valid-type,misc]
+        @model_validator(mode="before")
+        @classmethod
+        def _free_envelope_names(cls, data: Any) -> Any:
+            if isinstance(data, dict):
+                return {
+                    f"{k}_" if k in _ENVELOPE and f"{k}_" in cls.model_fields else k: v
+                    for k, v in data.items()
+                }
+            return data
+
+    Renaming.__name__ = Renaming.__qualname__ = f"Renaming{base.__name__}"
+    return Renaming
+
+
 def _nested_model(name: str, fields: tuple[Field, ...], strict: bool) -> type[BaseModel]:
-    """A pydantic model for a nested CBOR map, with the reply's key policy."""
+    """A pydantic model for a CBOR map inside a request or reply -- a map field,
+    or one element of a list -- with the reply's key policy."""
     return create_model(  # type: ignore[call-overload,no-any-return]
         name,
         __config__=ConfigDict(extra="forbid" if strict else "ignore", frozen=True),
@@ -85,6 +111,10 @@ def _nested_model(name: str, fields: tuple[Field, ...], strict: bool) -> type[Ba
 def _annotation(f: Field, owner: str = "", *, strict: bool = True) -> tuple[Any, Any]:
     if f.nested:
         py: Any = _nested_model(f"{owner}{f.name.title()}", f.nested, strict)
+        if f.type is T.LIST:
+            py = list[py]
+    elif f.item is not None:
+        py = list[f.item.py]  # type: ignore[name-defined]
     else:
         py = f.type.py
     return (py | None, None) if f.optional else (py, ...)
@@ -108,12 +138,23 @@ def _make(
     # there is a caller bug and should still fail loudly.
     if kind == "resp" and not strict:
         base = _tolerant(base)
+    attrs = {
+        f.name: _annotation(f, _camel(cmd.name), strict=strict or kind == "req") for f in fields
+    }
+    clash = [name for name in attrs if name in _ENVELOPE]
+    if clash and kind == "req":
+        raise ValueError(f"{cmd.name}: smp cannot send a request field called {clash[0]!r}")
+    if clash:
+        base = _renaming(base)
+        for name in clash:
+            py, default = attrs.pop(name)
+            attrs[f"{name}_"] = (py, ModelField(default, serialization_alias=name))
     suffix = "Request" if kind == "req" else "Response"
     cls_name = f"{_camel(cmd.name)}{suffix}"
     model = create_model(
         cls_name,
         __base__=base,
-        **{f.name: _annotation(f, _camel(cmd.name), strict=strict or kind == "req") for f in fields},
+        **attrs,
     )
     model._GROUP_ID = group_id  # type: ignore[attr-defined]
     model._COMMAND_ID = cmd.cmd_id  # type: ignore[attr-defined]

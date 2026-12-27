@@ -224,7 +224,7 @@ jobs:
         # source of truth for dependencies, the same way catalog.py is for the
         # group-64 surface.
         run: |
-          pip install -e tools/smpgroup -e "tools/healthypi[device,dev]"
+          pip install -e tools/smpgroup -e "tools/healthypi[compute,dev]"
       - name: Host tool test suites
         # No device needed. The catalog drift tests re-parse the firmware's own
         # MCUmgr sources, so a device-side command or reply-field change fails
@@ -241,7 +241,7 @@ jobs:
           python tools/build/gen_m4_pubkey.py --help > /dev/null
           healthypi --version > /dev/null
           healthypi catalog > /dev/null
-          for verb in hp6 device stream record transfer wifi module diag lock fw hl test; do
+          for verb in hp6 device stream record transfer wifi module diag lock fw hl compute test; do
             healthypi "$verb" --help > /dev/null
           done
           healthypi fw bundle create --help > /dev/null

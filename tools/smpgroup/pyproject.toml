@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "smpgroup"
-version = "0.1.0"
+version = "0.2.0"
 description = "Declarative custom MCUmgr management groups: generate SMP classes from a spec, and check the spec against the Zephyr firmware"
 readme = "README.md"
 requires-python = ">=3.10"
