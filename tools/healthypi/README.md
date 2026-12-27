@@ -31,7 +31,7 @@ pip install -e tools/smpgroup -e "tools/healthypi[device]"
 | `healthypi.fw` | ✅ firmware bundles (zip), M7+M4 update, MCUboot serial recovery |
 | `healthypi.hw` | ✅ HealthyLink module EEPROM images |
 | `healthypi.testing` | ✅ the group-64 acceptance suite, importable |
-| `healthypi.compute` | ✅ the HealthyLink Compute (NPU) module, on its own USB cable. Tested against a simulated module; not yet run on a real one |
+| `healthypi.compute` | ✅ the HealthyLink Compute (NPU) module, on its own USB cable. Tested on a real module with firmware 2.0.2 |
 
 The test suite needs no hardware.
 
